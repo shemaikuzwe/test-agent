@@ -1,0 +1,117 @@
+use clap::{Parser, Subcommand};
+use uuid::Uuid;
+
+#[derive(Parser)]
+#[command(version, about = "Scriptylabs hosting deployment runner")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Remove the runner service and binary.
+    Uninstall {
+        /// Also delete saved state, registry credentials, and the runner account.
+        #[arg(long)]
+        purge: bool,
+    },
+    /// Check whether the installed runner service is active.
+    Health,
+    Upgrade {
+        #[arg(long)]
+        version: Option<String>,
+    },
+    Migrate,
+    Submit {
+        #[arg(long)]
+        deployment_id: Uuid,
+        #[arg(long)]
+        image: String,
+        #[arg(long)]
+        application_id: String,
+        /// Read a JSON object of environment string values from stdin.
+        #[arg(long)]
+        env_stdin: bool,
+    },
+    Rollback {
+        deployment_id: Uuid,
+    },
+    Wait {
+        deployment_id: Uuid,
+    },
+    Status {
+        deployment_id: Uuid,
+    },
+    Running {
+        application_id: String,
+    },
+    Remove {
+        application_id: String,
+    },
+    Routes {
+        application_id: String,
+        #[arg(long)]
+        port: u16,
+        #[arg(long, value_delimiter = ',', required = true)]
+        hostnames: Vec<String>,
+    },
+    Daemon,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn submit_environment_is_opt_in_and_rejects_old_arguments() {
+        let args = [
+            "sl-runner",
+            "submit",
+            "--deployment-id",
+            "00000000-0000-4000-8000-000000000001",
+            "--application-id",
+            "app",
+            "--image",
+            "registry/app:latest",
+        ];
+        assert!(matches!(
+            Cli::try_parse_from(args).unwrap().command,
+            Command::Submit {
+                env_stdin: false,
+                ..
+            }
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(args.into_iter().chain(["--env-stdin"]))
+                .unwrap()
+                .command,
+            Command::Submit {
+                env_stdin: true,
+                ..
+            }
+        ));
+        for argument in ["--env", "--hostname", "--port"] {
+            assert!(Cli::try_parse_from(args.into_iter().chain([argument, "value"])).is_err());
+        }
+    }
+
+    #[test]
+    fn routes_accepts_a_comma_separated_hostname_list() {
+        let cli = Cli::try_parse_from([
+            "sl-runner",
+            "routes",
+            "app",
+            "--port",
+            "3000",
+            "--hostnames",
+            "one.example,two.example",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Routes { application_id, port: 3000, hostnames }
+                if application_id == "app" && hostnames == ["one.example", "two.example"]
+        ));
+    }
+}

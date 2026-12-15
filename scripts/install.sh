@@ -65,7 +65,7 @@ trap 'rm -rf -- "$staging"' EXIT
 binary=$install_dir/sl-runner
 [[ -f $binary ]] || binary=$install_dir/target/release/sl-runner
 [[ -f $binary ]] || binary=/opt/sl-runner/sl-runner
-if [[ -n $version || -z $install_dir || ! -f $binary || ! -f $install_dir/sl-runner.service || ! -f $install_dir/sl-runner-cleanup.service || ! -f $install_dir/sl-runner-cleanup.timer || ! -f $install_dir/caddy-stack.yaml ]]; then
+if [[ -n $version || -z $install_dir || ! -f $binary || ! -f $install_dir/sl-runner.service || ! -f $install_dir/sl-runner-cleanup.service || ! -f $install_dir/sl-runner-cleanup.timer || ! -f $install_dir/caddy-stack.yaml || ! -f $install_dir/caddy.json ]]; then
   repository='shemaikuzwe/test-agent'
   version=${version:-latest}
   case "$(uname -m)" in
@@ -102,7 +102,7 @@ if [[ -n $version || -z $install_dir || ! -f $binary || ! -f $install_dir/sl-run
   script_dir=$install_dir/scripts
   binary=$install_dir/sl-runner
 fi
-for file in "$binary" "$script_dir/../sl-runner.service" "$install_dir/sl-runner-cleanup.service" "$install_dir/sl-runner-cleanup.timer" "$install_dir/caddy-stack.yaml"; do
+for file in "$binary" "$script_dir/../sl-runner.service" "$install_dir/sl-runner-cleanup.service" "$install_dir/sl-runner-cleanup.timer" "$install_dir/caddy-stack.yaml" "$install_dir/caddy.json"; do
   [[ -f $file && -r $file ]] || { echo "Cannot read $file" >&2; exit 1; }
 done
 if [[ -n $loki_url ]]; then
@@ -184,7 +184,11 @@ if ! docker network inspect sl-proxy >/dev/null 2>&1; then
   docker network create --driver overlay sl-proxy
 fi
 install -m 0644 "$install_dir/caddy-stack.yaml" /opt/sl-runner/caddy-stack.yaml
+install -m 0644 "$install_dir/caddy.json" /opt/sl-runner/caddy.json
 docker stack deploy --compose-file /opt/sl-runner/caddy-stack.yaml sl-proxy
+# Swarm publishes on every interface; only the runner on this host may reach the Caddy admin API.
+iptables -C DOCKER-USER -p tcp -m conntrack --ctorigdstport 2019 -j DROP 2>/dev/null \
+  || iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 2019 -j DROP
 
 if [[ -n $loki_url ]]; then
   printf '%s  Installing Alloy runtime log collection...%s\n' "$blue" "$reset"

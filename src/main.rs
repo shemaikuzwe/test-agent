@@ -1,12 +1,16 @@
+mod cli;
+
 use std::{collections::BTreeMap, path::Path, process::ExitCode};
 
 use anyhow::{Context, Result, ensure};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, ValueEnum};
+use cli::{Cli, Command};
 use serde::{
     Deserializer,
     de::{MapAccess, Visitor},
 };
 use sl_runner::{
+    caddy::{CaddyClient, Route},
     database::Store,
     deployment,
     deployment::types::{Deployment, JobState},
@@ -17,62 +21,6 @@ use tokio::{
     signal::unix::{SignalKind, signal},
     sync::watch,
 };
-use uuid::Uuid;
-
-#[derive(Parser)]
-#[command(version, about = "Scriptylabs hosting deployment runner")]
-struct Cli {
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Subcommand)]
-enum Command {
-    /// Remove the runner service and binary.
-    Uninstall {
-        /// Also delete saved state, registry credentials, and the runner account.
-        #[arg(long)]
-        purge: bool,
-    },
-    /// Check whether the installed runner service is active.
-    Health,
-    Upgrade {
-        #[arg(long)]
-        version: Option<String>,
-    },
-    Migrate,
-    Submit {
-        #[arg(long)]
-        deployment_id: Uuid,
-        #[arg(long)]
-        image: String,
-        #[arg(long)]
-        application_id: String,
-        #[arg(long)]
-        hostname: Option<String>,
-        #[arg(long)]
-        port: Option<u16>,
-        /// Read a JSON object of environment string values from stdin.
-        #[arg(long)]
-        env_stdin: bool,
-    },
-    Rollback {
-        deployment_id: Uuid,
-    },
-    Wait {
-        deployment_id: Uuid,
-    },
-    Status {
-        deployment_id: Uuid,
-    },
-    Running {
-        application_id: String,
-    },
-    Remove {
-        application_id: String,
-    },
-    Daemon,
-}
 
 impl Command {
     fn context(&self) -> (CommandName, ErrorData) {
@@ -110,6 +58,10 @@ impl Command {
             Self::Remove { application_id } => {
                 data.application_id = Some(application_id.clone());
                 CommandName::Remove
+            }
+            Self::Routes { application_id, .. } => {
+                data.application_id = Some(application_id.clone());
+                CommandName::Routes
             }
             Self::Daemon => CommandName::Daemon,
         };
@@ -241,16 +193,12 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             deployment_id,
             image,
             application_id,
-            hostname,
-            port,
             env_stdin,
         } => {
             let deployment = Deployment {
                 deployment_id,
                 image,
                 application_id,
-                hostname,
-                port,
                 env: if env_stdin {
                     parse_env(std::io::stdin().lock()).context(ErrorCode::InvalidArgument)?
                 } else {
@@ -322,10 +270,30 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             deployment::remove(&application_id)
                 .await
                 .context(ErrorCode::DockerError)?;
+            CaddyClient::new()?
+                .delete_route(&application_id)
+                .await
+                .context(ErrorCode::ProxyError)?;
             Ok(CommandData::Remove {
                 message: "application removal requested",
                 application_id,
                 removal_requested: true,
+            })
+        }
+        Command::Routes {
+            application_id,
+            port,
+            hostnames,
+        } => {
+            let route =
+                Route::new(&application_id, port, hostnames).context(ErrorCode::InvalidArgument)?;
+            CaddyClient::new()?
+                .upsert_route(&route)
+                .await
+                .context(ErrorCode::ProxyError)?;
+            Ok(CommandData::Routes {
+                message: "application routes updated",
+                application_id,
             })
         }
         Command::Daemon => {
@@ -427,33 +395,37 @@ mod tests {
     }
 
     #[test]
-    fn submit_environment_is_opt_in_and_rejects_old_arguments() {
-        let args = [
-            "sl-runner",
-            "submit",
-            "--deployment-id",
-            "00000000-0000-4000-8000-000000000001",
-            "--application-id",
-            "app",
-            "--image",
-            "registry/app:latest",
-        ];
-        assert!(matches!(
-            Cli::try_parse_from(args).unwrap().command,
-            Command::Submit {
-                env_stdin: false,
-                ..
-            }
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(args.into_iter().chain(["--env-stdin"]))
-                .unwrap()
-                .command,
-            Command::Submit {
-                env_stdin: true,
-                ..
-            }
-        ));
-        assert!(Cli::try_parse_from(args.into_iter().chain(["--env", "SECRET=hidden"])).is_err());
+    fn routes_rejects_invalid_hostnames_and_ports() {
+        for args in [
+            vec![
+                "sl-runner",
+                "routes",
+                "app",
+                "--port",
+                "3000",
+                "--hostnames",
+                "https://example.com",
+            ],
+            vec![
+                "sl-runner",
+                "routes",
+                "app",
+                "--port",
+                "0",
+                "--hostnames",
+                "example.com",
+            ],
+        ] {
+            let cli = Cli::try_parse_from(args).unwrap();
+            let Command::Routes {
+                application_id,
+                port,
+                hostnames,
+            } = cli.command
+            else {
+                unreachable!()
+            };
+            assert!(Route::new(&application_id, port, hostnames).is_err());
+        }
     }
 }

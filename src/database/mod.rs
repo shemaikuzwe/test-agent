@@ -33,8 +33,6 @@ struct JobRecord {
     updated_at: i64,
     created_at: i64,
     application_id: String,
-    hostname: Option<String>,
-    port: Option<i32>,
     env: Option<String>,
 }
 
@@ -58,12 +56,6 @@ impl TryFrom<JobRecord> for Job {
                     .context("invalid stored deployment ID")?,
                 application_id: record.application_id,
                 image: record.image,
-                hostname: record.hostname,
-                port: record
-                    .port
-                    .map(u16::try_from)
-                    .transpose()
-                    .context("invalid stored port")?,
                 env: record
                     .env
                     .as_deref()
@@ -132,8 +124,6 @@ impl Store {
                 jobs::deployment_id.eq(deployment.deployment_id.to_string()),
                 jobs::image.eq(&deployment.image),
                 jobs::application_id.eq(deployment.application_id.to_string()),
-                jobs::hostname.eq(&deployment.hostname),
-                jobs::port.eq(deployment.port.map(i32::from)),
                 jobs::env.eq(serde_json::to_string(&deployment.env)?),
                 jobs::state.eq(JobState::Pending.as_str()),
                 jobs::updated_at.eq(now),

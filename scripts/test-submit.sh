@@ -16,8 +16,7 @@ submit=("${runner[@]}" /opt/sl-runner/sl-runner submit \
   --deployment-id "$deployment_id" \
   --application-id "$application_id" \
   --image "$image" \
-  --hostname sl.local \
-  --port 3000 --env-stdin)
+  --env-stdin)
 
 # Invalid input must fail without exposing the supplied value in either stream.
 if output=$(printf '%s' '{"TOKEN":"secret-must-not-appear"' | "${submit[@]}" 2>&1); then
@@ -32,3 +31,6 @@ fi
 "${submit[@]}" <<'JSON'
 {"NODE_ENV":"production","EMPTY":"","GREETING":"hello\n\"$value=é\""}
 JSON
+
+"${runner[@]}" /opt/sl-runner/sl-runner routes "$application_id" \
+  --port 3000 --hostnames sl.local

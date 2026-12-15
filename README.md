@@ -62,9 +62,7 @@ From an Incus client with access to the VM, enqueue a deployment:
 incus exec <vm-name> -- sudo -u sl-runner sl-runner submit \
   --deployment-id 00000000-0000-4000-8000-000000000002 \
   --application-id 00000000-0000-4000-8000-000000000003 \
-  --image registry.example.com/project/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
-  --hostname sl.local \
-  --port 3000
+  --image registry.example.com/project/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ```
 
 ```sh
@@ -113,28 +111,28 @@ sudo docker swarm init --advertise-addr <vm-ip>
 ```
 ## HTTP application routing
 
-The installer deploys one Caddy Docker Proxy service per VM, publishing only
-port 80. It creates the external `sl-proxy` overlay network shared by the proxy
-and routed apps. Docker socket access lets the proxy discover Swarm service
-labels and refresh routes. Proxy configuration is in `caddy-stack.yaml`.
+The installer deploys one official Caddy service per VM, publishing only port 80.
+It creates the external `sl-proxy` overlay network shared by the proxy and routed
+apps. The `routes` command configures Caddy through its admin API on `127.0.0.1:2019` (blocked from other hosts by the installer); Caddy
+persists these changes across restarts. Proxy configuration is in `caddy-stack.yaml`
+and `caddy.json`.
 
-Supply both `--hostname` and `--port` to expose an application over HTTP:
+Submit the application, then set its hostnames and internal listening port:
 
 ```sh
 sudo -u sl-runner sl-runner submit \
   --deployment-id "$(cat /proc/sys/kernel/random/uuid)" \
   --application-id 00000000-0000-4000-8000-000000000002 \
-  --image 10.43.251.159/library/me@sha256:7af09b9e96856e36399145a6205f4cf6e42c05e8c2bfdd2404d40fa114075eee \
-  --hostname sl.local \
-  --port 3000
+  --image 10.43.251.159/library/me@sha256:7af09b9e96856e36399145a6205f4cf6e42c05e8c2bfdd2404d40fa114075eee
+
+sudo -u sl-runner sl-runner routes 00000000-0000-4000-8000-000000000002 \
+  --port 3000 --hostnames sl.local
 ```
 
-`--port` is the application's internal listening port, not a published VM port.
-The app must listen on all container interfaces. Hostname and port are stored in
-the queue and become `deploy.labels` for Caddy. Both arguments are required for
-all submissions.
-Duplicate deployment IDs retain their
-original routing settings, so use a new deployment ID when changing routes.
+The port is the application's internal listening port, not a published VM port.
+The app must listen on all container interfaces. A comma-separated hostname list
+routes every listed hostname to the application. Removing an application also
+removes its route.
 
 `scripts/test-submit.sh` uses `sl.local` and port 3000 with a fixed application ID. Copy it to the VM and run it as root after upgrading.
 
@@ -251,6 +249,7 @@ Errors add an `error` object with a stable `code` and informational `message`:
 | `APPLICATION_NOT_FOUND` | Application service is absent from Swarm |
 | `DATABASE_ERROR` | State directory, SQLite, or migration operation failed |
 | `DOCKER_ERROR` | Docker execution or inspection failed |
+| `PROXY_ERROR` | Caddy admin route update failed |
 | `INTERNAL_ERROR` | Unexpected runner failure |
 
 ## Docker storage cleanup

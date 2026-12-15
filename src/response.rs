@@ -23,6 +23,7 @@ pub enum CommandName {
     Status,
     Running,
     Remove,
+    Routes,
     Daemon,
 }
 
@@ -37,6 +38,7 @@ pub enum ErrorCode {
     ApplicationNotFound,
     DatabaseError,
     DockerError,
+    ProxyError,
     InternalError,
 }
 
@@ -160,6 +162,10 @@ pub enum CommandData {
         message: &'static str,
         application_id: String,
         removal_requested: bool,
+    },
+    Routes {
+        message: &'static str,
+        application_id: String,
     },
     Daemon {
         message: &'static str,
