@@ -258,10 +258,10 @@ fn converged(
     let container = service
         .pointer("/Spec/TaskTemplate/ContainerSpec")
         .context("service has no container specification")?;
-    ensure!(
-        requested_container(container, deployment),
-        "service no longer targets this deployment"
-    );
+    // Swarm can briefly expose the previous specification after accepting an update.
+    if !requested_container(container, deployment) {
+        return Ok(false);
+    }
     let matching: Vec<&Value> = tasks
         .iter()
         .filter(|task| {
@@ -307,4 +307,64 @@ fn converged(
         }
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use chrono::Utc;
+    use serde_json::{Value, json};
+    use uuid::Uuid;
+
+    use super::{DEPLOYMENT_LABEL, converged};
+    use crate::deployment::types::Deployment;
+
+    #[test]
+    fn waits_for_swarm_to_apply_the_requested_deployment() {
+        let deployment = Deployment {
+            deployment_id: Uuid::new_v4(),
+            application_id: "application".to_owned(),
+            image: format!("registry/application@sha256:{}", "a".repeat(64)),
+            env: BTreeMap::new(),
+        };
+        let service = json!({
+            "Spec": {
+                "TaskTemplate": {
+                    "ContainerSpec": {
+                        "Image": deployment.image,
+                        "Labels": { DEPLOYMENT_LABEL: Uuid::new_v4().to_string() }
+                    }
+                }
+            }
+        });
+
+        assert!(!converged(&service, &[], &deployment, Utc::now()).unwrap());
+    }
+
+    #[test]
+    fn reports_a_running_requested_deployment_after_the_startup_window() {
+        let deployment = Deployment {
+            deployment_id: Uuid::new_v4(),
+            application_id: "application".to_owned(),
+            image: format!("registry/application@sha256:{}", "a".repeat(64)),
+            env: BTreeMap::new(),
+        };
+        let now = Utc::now();
+        let container = json!({
+            "Image": deployment.image,
+            "Labels": { DEPLOYMENT_LABEL: deployment.deployment_id.to_string() }
+        });
+        let service = json!({ "Spec": { "TaskTemplate": { "ContainerSpec": container.clone() } } });
+        let tasks: Vec<Value> = vec![json!({
+            "DesiredState": "running",
+            "Status": {
+                "State": "running",
+                "Timestamp": (now - chrono::Duration::seconds(10)).to_rfc3339()
+            },
+            "Spec": { "ContainerSpec": container }
+        })];
+
+        assert!(converged(&service, &tasks, &deployment, now).unwrap());
+    }
 }
