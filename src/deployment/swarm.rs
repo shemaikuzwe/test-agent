@@ -226,12 +226,12 @@ async fn docker_output(args: &[&str], input: Option<&[u8]>) -> Result<std::proce
 }
 
 fn requested_container(container: &Value, deployment: &Deployment) -> bool {
-    container.get("Image").and_then(Value::as_str) == Some(deployment.image.as_str())
-        && container
-            .get("Labels")
-            .and_then(|labels| labels.get(DEPLOYMENT_LABEL))
-            .and_then(Value::as_str)
-            == Some(deployment.deployment_id.to_string().as_str())
+    // The deployment ID is unique; Docker may normalize the image's familiar name.
+    container
+        .get("Labels")
+        .and_then(|labels| labels.get(DEPLOYMENT_LABEL))
+        .and_then(Value::as_str)
+        == Some(deployment.deployment_id.to_string().as_str())
 }
 
 fn converged(
@@ -340,6 +340,32 @@ mod tests {
         });
 
         assert!(!converged(&service, &[], &deployment, Utc::now()).unwrap());
+    }
+
+    #[test]
+    fn accepts_docker_normalized_image_names() {
+        let deployment = Deployment {
+            deployment_id: Uuid::new_v4(),
+            application_id: "application".to_owned(),
+            image: format!("docker.io/library/postgres@sha256:{}", "a".repeat(64)),
+            env: BTreeMap::new(),
+        };
+        let now = Utc::now();
+        let container = json!({
+            "Image": format!("postgres@sha256:{}", "a".repeat(64)),
+            "Labels": { DEPLOYMENT_LABEL: deployment.deployment_id.to_string() }
+        });
+        let service = json!({ "Spec": { "TaskTemplate": { "ContainerSpec": container.clone() } } });
+        let tasks: Vec<Value> = vec![json!({
+            "DesiredState": "running",
+            "Status": {
+                "State": "running",
+                "Timestamp": (now - chrono::Duration::seconds(10)).to_rfc3339()
+            },
+            "Spec": { "ContainerSpec": container }
+        })];
+
+        assert!(converged(&service, &tasks, &deployment, now).unwrap());
     }
 
     #[test]
