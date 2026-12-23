@@ -131,8 +131,9 @@ sudo -u sl-runner sl-runner routes 00000000-0000-4000-8000-000000000002 \
 
 The port is the application's internal listening port, not a published VM port.
 The app must listen on all container interfaces. A comma-separated hostname list
-routes every listed hostname to the application. Removing an application also
-removes its route.
+routes every listed hostname to the application. Omit `--hostnames` to remove the
+route and keep the application private. Removing an application also removes its
+route.
 
 `scripts/test-submit.sh` uses `sl.local` and port 3000 with a fixed application ID. Copy it to the VM and run it as root after upgrading.
 

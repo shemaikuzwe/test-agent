@@ -287,12 +287,16 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             port,
             hostnames,
         } => {
+            let is_private = hostnames.is_empty();
             let route =
                 Route::new(&application_id, port, hostnames).context(ErrorCode::InvalidArgument)?;
-            CaddyClient::new()?
-                .upsert_route(&route)
-                .await
-                .context(ErrorCode::ProxyError)?;
+            let caddy = CaddyClient::new()?;
+            if is_private {
+                caddy.delete_route(&application_id).await
+            } else {
+                caddy.upsert_route(&route).await
+            }
+            .context(ErrorCode::ProxyError)?;
             Ok(CommandData::Routes {
                 message: "application routes updated",
                 application_id,

@@ -55,7 +55,8 @@ pub enum Command {
         application_id: String,
         #[arg(long)]
         port: u16,
-        #[arg(long, value_delimiter = ',', required = true)]
+        /// Omit to remove the application's route.
+        #[arg(long, value_delimiter = ',')]
         hostnames: Vec<String>,
     },
     Daemon,
@@ -114,6 +115,15 @@ mod tests {
             cli.command,
             Command::Routes { application_id, port: 3000, hostnames }
                 if application_id == "app" && hostnames == ["one.example", "two.example"]
+        ));
+    }
+
+    #[test]
+    fn routes_accepts_no_hostnames() {
+        let cli = Cli::try_parse_from(["sl-runner", "routes", "app", "--port", "3000"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Routes { hostnames, .. } if hostnames.is_empty()
         ));
     }
 }
