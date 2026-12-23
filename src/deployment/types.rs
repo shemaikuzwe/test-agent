@@ -11,6 +11,7 @@ pub struct Deployment {
     pub application_id: String,
     pub image: String,
     pub env: BTreeMap<String, String>,
+    pub volume_path: Option<String>,
 }
 
 impl Deployment {
@@ -30,6 +31,9 @@ impl Deployment {
             "deployment ID must not be nil"
         );
         validate_application_id(&self.application_id)?;
+        if let Some(path) = &self.volume_path {
+            validate_volume_path(path)?;
+        }
         let (name, digest) = self
             .image
             .rsplit_once("@sha256:")
@@ -108,6 +112,24 @@ pub fn validate_application_id(id: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn validate_volume_path(path: &str) -> Result<()> {
+    let segments = path
+        .strip_prefix('/')
+        .map(|path| path.strip_suffix('/').unwrap_or(path));
+    ensure!(
+        segments.is_some_and(|segments| {
+            segments.split('/').all(|segment| {
+                !matches!(segment, "" | "." | "..")
+                    && segment
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            })
+        }),
+        "volume path must be an absolute container path other than /"
+    );
+    Ok(())
+}
+
 pub fn validate_hostname(hostname: &str) -> Result<()> {
     ensure!(
         hostname.len() <= 253
@@ -127,7 +149,7 @@ pub fn validate_hostname(hostname: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Deployment, validate_application_id, validate_hostname};
+    use super::{Deployment, validate_application_id, validate_hostname, validate_volume_path};
 
     #[test]
     fn accepts_worker_deployments_without_routing_settings() {
@@ -151,6 +173,16 @@ mod tests {
             "bad_name.example",
         ] {
             assert!(validate_hostname(hostname).is_err());
+        }
+    }
+
+    #[test]
+    fn validates_volume_paths() {
+        for path in ["/data", "/var/lib/postgresql/data", "/var/lib/mysql/"] {
+            assert!(validate_volume_path(path).is_ok());
+        }
+        for path in ["", "/", "data", "/data/../etc", "//data", "/a:/b", "/$HOME"] {
+            assert!(validate_volume_path(path).is_err());
         }
     }
 

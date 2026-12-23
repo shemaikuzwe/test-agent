@@ -172,6 +172,18 @@ For example, `environment.json` can contain:
 ```
 
 
+## Persistent volume
+
+Pass `--volume-path` to keep one container directory across deployments:
+
+```sh
+sl-runner submit ... --volume-path /var/lib/postgresql/data
+```
+
+The data lives in the Docker volume `sl-<application-id>_data`. Updates use `stop-first`
+so two containers never write to it together, which causes brief downtime. Rollback
+restores the image, not the data, and `remove` keeps the volume.
+
 ## Rollback
 
 Restore a successful deployment from this runner's local history:

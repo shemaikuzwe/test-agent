@@ -194,6 +194,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             image,
             application_id,
             env_stdin,
+            volume_path,
         } => {
             let deployment = Deployment {
                 deployment_id,
@@ -204,6 +205,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
                 } else {
                     BTreeMap::new()
                 },
+                volume_path,
             };
             deployment.validate().context(ErrorCode::InvalidArgument)?;
             let mut conn = Store::open(state_dir)

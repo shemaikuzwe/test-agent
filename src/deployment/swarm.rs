@@ -14,7 +14,12 @@ const DEPLOYMENT_LABEL: &str = "sl-runner.deployment-id";
 const STARTUP_WINDOW_SECONDS: i64 = 10;
 
 fn stack_spec(deployment: &Deployment) -> Value {
-    json!({
+    let update_order = if deployment.volume_path.is_some() {
+        "stop-first"
+    } else {
+        "start-first"
+    };
+    let mut spec = json!({
         "version": "3.8",
         "services": {
             "app": {
@@ -37,15 +42,21 @@ fn stack_spec(deployment: &Deployment) -> Value {
                     "restart_policy": { "condition": "any" },
                     "update_config": {
                         "parallelism": 1,
-                        "order": "start-first",
+                        "order": update_order,
                         "failure_action": "rollback"
                     },
-                    "rollback_config": { "parallelism": 1, "order": "start-first" }
+                    "rollback_config": { "parallelism": 1, "order": update_order }
                 }
             }
         },
         "networks": { "sl-proxy": { "external": true } }
-    })
+    });
+    if let Some(path) = &deployment.volume_path {
+        spec["services"]["app"]["volumes"] =
+            json!([{ "type": "volume", "source": "data", "target": path }]);
+        spec["volumes"] = json!({ "data": {} });
+    }
+    spec
 }
 
 pub(crate) async fn deploy(deployment: &Deployment) -> Result<()> {
@@ -317,8 +328,34 @@ mod tests {
     use serde_json::{Value, json};
     use uuid::Uuid;
 
-    use super::{DEPLOYMENT_LABEL, converged};
+    use super::{DEPLOYMENT_LABEL, converged, stack_spec};
     use crate::deployment::types::Deployment;
+
+    #[test]
+    fn mounts_a_volume_and_stops_the_old_task_first() {
+        let mut deployment = Deployment {
+            deployment_id: Uuid::new_v4(),
+            application_id: "application".to_owned(),
+            image: format!("registry/application@sha256:{}", "a".repeat(64)),
+            env: BTreeMap::new(),
+            volume_path: None,
+        };
+        let spec = stack_spec(&deployment);
+        let deploy = &spec["services"]["app"]["deploy"];
+        assert!(spec.get("volumes").is_none());
+        assert_eq!(deploy["update_config"]["order"], "start-first");
+
+        deployment.volume_path = Some("/var/lib/postgresql/data".to_owned());
+        let spec = stack_spec(&deployment);
+        let deploy = &spec["services"]["app"]["deploy"];
+        assert_eq!(
+            spec["services"]["app"]["volumes"],
+            json!([{ "type": "volume", "source": "data", "target": "/var/lib/postgresql/data" }])
+        );
+        assert_eq!(spec["volumes"], json!({ "data": {} }));
+        assert_eq!(deploy["update_config"]["order"], "stop-first");
+        assert_eq!(deploy["rollback_config"]["order"], "stop-first");
+    }
 
     #[test]
     fn waits_for_swarm_to_apply_the_requested_deployment() {
@@ -327,6 +364,7 @@ mod tests {
             application_id: "application".to_owned(),
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
+            volume_path: None,
         };
         let service = json!({
             "Spec": {
@@ -349,6 +387,7 @@ mod tests {
             application_id: "application".to_owned(),
             image: format!("docker.io/library/postgres@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
+            volume_path: None,
         };
         let now = Utc::now();
         let container = json!({
@@ -375,6 +414,7 @@ mod tests {
             application_id: "application".to_owned(),
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
+            volume_path: None,
         };
         let now = Utc::now();
         let container = json!({

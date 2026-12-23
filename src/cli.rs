@@ -33,6 +33,8 @@ pub enum Command {
         /// Read a JSON object of environment string values from stdin.
         #[arg(long)]
         env_stdin: bool,
+        #[arg(long)]
+        volume_path: Option<String>,
     },
     Rollback {
         deployment_id: Uuid,

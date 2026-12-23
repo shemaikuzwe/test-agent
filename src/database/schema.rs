@@ -12,5 +12,6 @@ diesel::table! {
         port -> Nullable<Integer>,
         hostname -> Nullable<Text>,
         env -> Nullable<Text>,
+        volume_path -> Nullable<Text>,
     }
 }
