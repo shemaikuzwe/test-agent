@@ -30,6 +30,9 @@ pub enum Command {
         image: String,
         #[arg(long)]
         application_id: String,
+        /// Reachable as `<service-name>.internal` by other applications.
+        #[arg(long)]
+        service_name: Option<String>,
         /// Read a JSON object of environment string values from stdin.
         #[arg(long)]
         env_stdin: bool,

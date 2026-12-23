@@ -173,6 +173,18 @@ For example, `environment.json` can contain:
 ```
 
 
+## Internal address
+
+Pass `--service-name` to let other applications on the `sl-proxy` network reach the
+application by name:
+
+```sh
+sl-runner submit ... --service-name postgres
+```
+
+The application is then available at `postgres.internal` on its listening port. The
+address does not depend on the node running it.
+
 ## Persistent volume
 
 Pass `--volume-path` to keep one container directory across deployments:

@@ -9,6 +9,7 @@ use uuid::Uuid;
 pub struct Deployment {
     pub deployment_id: Uuid,
     pub application_id: String,
+    pub service_name: Option<String>,
     pub image: String,
     pub env: BTreeMap<String, String>,
     pub volume_path: Option<String>,
@@ -31,6 +32,9 @@ impl Deployment {
             "deployment ID must not be nil"
         );
         validate_application_id(&self.application_id)?;
+        if let Some(name) = &self.service_name {
+            validate_hostname(name)?;
+        }
         if let Some(path) = &self.volume_path {
             validate_volume_path(path)?;
         }

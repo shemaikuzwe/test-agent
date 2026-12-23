@@ -193,6 +193,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             deployment_id,
             image,
             application_id,
+            service_name,
             env_stdin,
             volume_path,
         } => {
@@ -200,6 +201,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
                 deployment_id,
                 image,
                 application_id,
+                service_name,
                 env: if env_stdin {
                     parse_env(std::io::stdin().lock()).context(ErrorCode::InvalidArgument)?
                 } else {

@@ -13,5 +13,6 @@ diesel::table! {
         hostname -> Nullable<Text>,
         env -> Nullable<Text>,
         volume_path -> Nullable<Text>,
+        service_name -> Nullable<Text>,
     }
 }

@@ -35,6 +35,7 @@ struct JobRecord {
     application_id: String,
     env: Option<String>,
     volume_path: Option<String>,
+    service_name: Option<String>,
 }
 
 pub struct Job {
@@ -65,6 +66,7 @@ impl TryFrom<JobRecord> for Job {
                     .context("invalid stored environment")?
                     .unwrap_or_default(),
                 volume_path: record.volume_path,
+                service_name: record.service_name,
             },
             state: JobState::parse(&record.state)?,
             error: record.error,
@@ -128,6 +130,7 @@ impl Store {
                 jobs::application_id.eq(deployment.application_id.to_string()),
                 jobs::env.eq(serde_json::to_string(&deployment.env)?),
                 jobs::volume_path.eq(&deployment.volume_path),
+                jobs::service_name.eq(&deployment.service_name),
                 jobs::state.eq(JobState::Pending.as_str()),
                 jobs::updated_at.eq(now),
                 jobs::created_at.eq(now),

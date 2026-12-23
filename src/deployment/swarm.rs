@@ -51,6 +51,10 @@ fn stack_spec(deployment: &Deployment) -> Value {
         },
         "networks": { "sl-proxy": { "external": true } }
     });
+    if let Some(name) = &deployment.service_name {
+        spec["services"]["app"]["networks"] =
+            json!({ "sl-proxy": { "aliases": [format!("{name}.internal")] } });
+    }
     if let Some(path) = &deployment.volume_path {
         spec["services"]["app"]["volumes"] =
             json!([{ "type": "volume", "source": "data", "target": path }]);
@@ -336,6 +340,7 @@ mod tests {
         let mut deployment = Deployment {
             deployment_id: Uuid::new_v4(),
             application_id: "application".to_owned(),
+            service_name: None,
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
@@ -358,10 +363,36 @@ mod tests {
     }
 
     #[test]
+    fn registers_an_internal_address_for_a_named_service() {
+        let mut deployment = Deployment {
+            deployment_id: Uuid::new_v4(),
+            application_id: "application".to_owned(),
+            service_name: None,
+            image: format!("registry/application@sha256:{}", "a".repeat(64)),
+            env: BTreeMap::new(),
+            volume_path: None,
+        };
+        let spec = stack_spec(&deployment);
+        assert_eq!(spec["services"]["app"]["networks"], json!(["sl-proxy"]));
+
+        deployment.service_name = Some("postgres".to_owned());
+        assert!(deployment.validate().is_ok());
+        let spec = stack_spec(&deployment);
+        assert_eq!(
+            spec["services"]["app"]["networks"],
+            json!({ "sl-proxy": { "aliases": ["postgres.internal"] } })
+        );
+
+        deployment.service_name = Some("bad name".to_owned());
+        assert!(deployment.validate().is_err());
+    }
+
+    #[test]
     fn waits_for_swarm_to_apply_the_requested_deployment() {
         let deployment = Deployment {
             deployment_id: Uuid::new_v4(),
             application_id: "application".to_owned(),
+            service_name: None,
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
@@ -385,6 +416,7 @@ mod tests {
         let deployment = Deployment {
             deployment_id: Uuid::new_v4(),
             application_id: "application".to_owned(),
+            service_name: None,
             image: format!("docker.io/library/postgres@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
@@ -412,6 +444,7 @@ mod tests {
         let deployment = Deployment {
             deployment_id: Uuid::new_v4(),
             application_id: "application".to_owned(),
+            service_name: None,
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
