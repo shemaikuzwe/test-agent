@@ -13,6 +13,7 @@ pub struct Deployment {
     pub image: String,
     pub env: BTreeMap<String, String>,
     pub volume_path: Option<String>,
+    pub memory_mb: Option<i32>,
 }
 
 impl Deployment {
@@ -37,6 +38,9 @@ impl Deployment {
         }
         if let Some(path) = &self.volume_path {
             validate_volume_path(path)?;
+        }
+        if let Some(memory_mb) = self.memory_mb {
+            ensure!(memory_mb >= 6, "memory limit must be at least 6 MB");
         }
         let (name, digest) = self
             .image

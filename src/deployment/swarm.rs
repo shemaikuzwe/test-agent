@@ -60,6 +60,10 @@ fn stack_spec(deployment: &Deployment) -> Value {
             json!([{ "type": "volume", "source": "data", "target": path }]);
         spec["volumes"] = json!({ "data": {} });
     }
+    if let Some(memory_mb) = deployment.memory_mb {
+        spec["services"]["app"]["deploy"]["resources"] =
+            json!({ "limits": { "memory": format!("{memory_mb}M") } });
+    }
     spec
 }
 
@@ -344,6 +348,7 @@ mod tests {
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
+            memory_mb: None,
         };
         let spec = stack_spec(&deployment);
         let deploy = &spec["services"]["app"]["deploy"];
@@ -363,6 +368,32 @@ mod tests {
     }
 
     #[test]
+    fn limits_memory_when_requested() {
+        let mut deployment = Deployment {
+            deployment_id: Uuid::new_v4(),
+            application_id: "application".to_owned(),
+            service_name: None,
+            image: format!("registry/application@sha256:{}", "a".repeat(64)),
+            env: BTreeMap::new(),
+            volume_path: None,
+            memory_mb: None,
+        };
+        let spec = stack_spec(&deployment);
+        assert!(spec["services"]["app"]["deploy"].get("resources").is_none());
+
+        deployment.memory_mb = Some(512);
+        assert!(deployment.validate().is_ok());
+        let spec = stack_spec(&deployment);
+        assert_eq!(
+            spec["services"]["app"]["deploy"]["resources"],
+            json!({ "limits": { "memory": "512M" } })
+        );
+
+        deployment.memory_mb = Some(0);
+        assert!(deployment.validate().is_err());
+    }
+
+    #[test]
     fn registers_an_internal_address_for_a_named_service() {
         let mut deployment = Deployment {
             deployment_id: Uuid::new_v4(),
@@ -371,6 +402,7 @@ mod tests {
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
+            memory_mb: None,
         };
         let spec = stack_spec(&deployment);
         assert_eq!(spec["services"]["app"]["networks"], json!(["sl-proxy"]));
@@ -396,6 +428,7 @@ mod tests {
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
+            memory_mb: None,
         };
         let service = json!({
             "Spec": {
@@ -420,6 +453,7 @@ mod tests {
             image: format!("docker.io/library/postgres@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
+            memory_mb: None,
         };
         let now = Utc::now();
         let container = json!({
@@ -448,6 +482,7 @@ mod tests {
             image: format!("registry/application@sha256:{}", "a".repeat(64)),
             env: BTreeMap::new(),
             volume_path: None,
+            memory_mb: None,
         };
         let now = Utc::now();
         let container = json!({

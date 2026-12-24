@@ -14,5 +14,6 @@ diesel::table! {
         env -> Nullable<Text>,
         volume_path -> Nullable<Text>,
         service_name -> Nullable<Text>,
+        memory_mb -> Nullable<Integer>,
     }
 }

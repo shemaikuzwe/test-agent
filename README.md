@@ -197,6 +197,14 @@ The data lives in the Docker volume `sl-<application-id>_data`. Updates use `sto
 so two containers never write to it together, which causes brief downtime. Rollback
 restores the image, not the data, and `remove` keeps the volume.
 
+## Memory limit
+
+Pass `--memory-mb` to cap the container's memory. Without it, memory is unlimited:
+
+```sh
+sl-runner submit ... --memory-mb 512
+```
+
 ## Rollback
 
 Restore a successful deployment from this runner's local history:

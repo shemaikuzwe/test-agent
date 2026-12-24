@@ -38,6 +38,8 @@ pub enum Command {
         env_stdin: bool,
         #[arg(long)]
         volume_path: Option<String>,
+        #[arg(long)]
+        memory_mb: Option<i32>,
     },
     Rollback {
         deployment_id: Uuid,

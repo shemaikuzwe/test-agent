@@ -36,6 +36,7 @@ struct JobRecord {
     env: Option<String>,
     volume_path: Option<String>,
     service_name: Option<String>,
+    memory_mb: Option<i32>,
 }
 
 pub struct Job {
@@ -67,6 +68,7 @@ impl TryFrom<JobRecord> for Job {
                     .unwrap_or_default(),
                 volume_path: record.volume_path,
                 service_name: record.service_name,
+                memory_mb: record.memory_mb,
             },
             state: JobState::parse(&record.state)?,
             error: record.error,
@@ -131,6 +133,7 @@ impl Store {
                 jobs::env.eq(serde_json::to_string(&deployment.env)?),
                 jobs::volume_path.eq(&deployment.volume_path),
                 jobs::service_name.eq(&deployment.service_name),
+                jobs::memory_mb.eq(deployment.memory_mb),
                 jobs::state.eq(JobState::Pending.as_str()),
                 jobs::updated_at.eq(now),
                 jobs::created_at.eq(now),
