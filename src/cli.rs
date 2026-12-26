@@ -40,6 +40,8 @@ pub enum Command {
         volume_path: Option<String>,
         #[arg(long)]
         memory_mb: Option<i32>,
+        #[arg(long)]
+        replicas: Option<i32>,
     },
     Rollback {
         deployment_id: Uuid,

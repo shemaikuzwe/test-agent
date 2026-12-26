@@ -205,6 +205,17 @@ Pass `--memory-mb` to cap the container's memory. Without it, memory is unlimite
 sl-runner submit ... --memory-mb 512
 ```
 
+## Replicas
+
+Pass `--replicas` to run several copies of an application. Without it, one copy runs:
+
+```sh
+sl-runner submit ... --replicas 3
+```
+
+The deployment succeeds once every copy is running, and `--memory-mb` applies to each one.
+Applications with a volume always run one copy, on the Swarm manager that holds their data.
+
 ## Rollback
 
 Restore a successful deployment from this runner's local history:

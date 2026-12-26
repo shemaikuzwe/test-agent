@@ -197,6 +197,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             env_stdin,
             volume_path,
             memory_mb,
+            replicas,
         } => {
             let deployment = Deployment {
                 deployment_id,
@@ -210,6 +211,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
                 },
                 volume_path,
                 memory_mb,
+                replicas,
             };
             deployment.validate().context(ErrorCode::InvalidArgument)?;
             let mut conn = Store::open(state_dir)

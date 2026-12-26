@@ -14,6 +14,7 @@ pub struct Deployment {
     pub env: BTreeMap<String, String>,
     pub volume_path: Option<String>,
     pub memory_mb: Option<i32>,
+    pub replicas: Option<i32>,
 }
 
 impl Deployment {
@@ -41,6 +42,13 @@ impl Deployment {
         }
         if let Some(memory_mb) = self.memory_mb {
             ensure!(memory_mb >= 6, "memory limit must be at least 6 MB");
+        }
+        if let Some(replicas) = self.replicas {
+            ensure!(replicas >= 1, "replicas must be at least 1");
+            ensure!(
+                replicas == 1 || self.volume_path.is_none(),
+                "an application with a volume cannot have replicas"
+            );
         }
         let (name, digest) = self
             .image

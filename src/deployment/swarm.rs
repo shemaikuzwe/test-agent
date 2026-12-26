@@ -38,7 +38,7 @@ fn stack_spec(deployment: &Deployment) -> Value {
                 },
                 "networks": ["sl-proxy"],
                 "deploy": {
-                    "replicas": 1,
+                    "replicas": deployment.replicas.unwrap_or(1),
                     "restart_policy": { "condition": "any" },
                     "update_config": {
                         "parallelism": 1,
@@ -59,6 +59,8 @@ fn stack_spec(deployment: &Deployment) -> Value {
         spec["services"]["app"]["volumes"] =
             json!([{ "type": "volume", "source": "data", "target": path }]);
         spec["volumes"] = json!({ "data": {} });
+        spec["services"]["app"]["deploy"]["placement"] =
+            json!({ "constraints": ["node.role == manager"] });
     }
     if let Some(memory_mb) = deployment.memory_mb {
         spec["services"]["app"]["deploy"]["resources"] =
@@ -308,6 +310,7 @@ fn converged(
             );
         }
     }
+    let mut ready = 0;
     for task in matching {
         if task["DesiredState"] != "running"
             || task.pointer("/Status/State").and_then(Value::as_str) != Some("running")
@@ -322,10 +325,11 @@ fn converged(
         let running_since = DateTime::parse_from_rfc3339(timestamp)
             .context("running task has an invalid state timestamp")?;
         if now.signed_duration_since(running_since).num_seconds() >= STARTUP_WINDOW_SECONDS {
-            return Ok(update.is_none() || update == Some("completed"));
+            ready += 1;
         }
     }
-    Ok(false)
+    Ok(ready >= deployment.replicas.unwrap_or(1)
+        && (update.is_none() || update == Some("completed")))
 }
 
 #[cfg(test)]
@@ -349,10 +353,12 @@ mod tests {
             env: BTreeMap::new(),
             volume_path: None,
             memory_mb: None,
+            replicas: None,
         };
         let spec = stack_spec(&deployment);
         let deploy = &spec["services"]["app"]["deploy"];
         assert!(spec.get("volumes").is_none());
+        assert!(deploy.get("placement").is_none());
         assert_eq!(deploy["update_config"]["order"], "start-first");
 
         deployment.volume_path = Some("/var/lib/postgresql/data".to_owned());
@@ -365,6 +371,38 @@ mod tests {
         assert_eq!(spec["volumes"], json!({ "data": {} }));
         assert_eq!(deploy["update_config"]["order"], "stop-first");
         assert_eq!(deploy["rollback_config"]["order"], "stop-first");
+        assert_eq!(
+            deploy["placement"],
+            json!({ "constraints": ["node.role == manager"] })
+        );
+    }
+
+    #[test]
+    fn runs_the_requested_replicas_without_a_volume() {
+        let mut deployment = Deployment {
+            deployment_id: Uuid::new_v4(),
+            application_id: "application".to_owned(),
+            service_name: None,
+            image: format!("registry/application@sha256:{}", "a".repeat(64)),
+            env: BTreeMap::new(),
+            volume_path: None,
+            memory_mb: None,
+            replicas: None,
+        };
+        let spec = stack_spec(&deployment);
+        assert_eq!(spec["services"]["app"]["deploy"]["replicas"], 1);
+
+        deployment.replicas = Some(3);
+        assert!(deployment.validate().is_ok());
+        let spec = stack_spec(&deployment);
+        assert_eq!(spec["services"]["app"]["deploy"]["replicas"], 3);
+
+        deployment.volume_path = Some("/data".to_owned());
+        assert!(deployment.validate().is_err());
+        deployment.replicas = Some(1);
+        assert!(deployment.validate().is_ok());
+        deployment.replicas = Some(0);
+        assert!(deployment.validate().is_err());
     }
 
     #[test]
@@ -377,6 +415,7 @@ mod tests {
             env: BTreeMap::new(),
             volume_path: None,
             memory_mb: None,
+            replicas: None,
         };
         let spec = stack_spec(&deployment);
         assert!(spec["services"]["app"]["deploy"].get("resources").is_none());
@@ -403,6 +442,7 @@ mod tests {
             env: BTreeMap::new(),
             volume_path: None,
             memory_mb: None,
+            replicas: None,
         };
         let spec = stack_spec(&deployment);
         assert_eq!(spec["services"]["app"]["networks"], json!(["sl-proxy"]));
@@ -429,6 +469,7 @@ mod tests {
             env: BTreeMap::new(),
             volume_path: None,
             memory_mb: None,
+            replicas: None,
         };
         let service = json!({
             "Spec": {
@@ -454,6 +495,7 @@ mod tests {
             env: BTreeMap::new(),
             volume_path: None,
             memory_mb: None,
+            replicas: None,
         };
         let now = Utc::now();
         let container = json!({
@@ -475,7 +517,7 @@ mod tests {
 
     #[test]
     fn reports_a_running_requested_deployment_after_the_startup_window() {
-        let deployment = Deployment {
+        let mut deployment = Deployment {
             deployment_id: Uuid::new_v4(),
             application_id: "application".to_owned(),
             service_name: None,
@@ -483,6 +525,7 @@ mod tests {
             env: BTreeMap::new(),
             volume_path: None,
             memory_mb: None,
+            replicas: None,
         };
         let now = Utc::now();
         let container = json!({
@@ -499,6 +542,11 @@ mod tests {
             "Spec": { "ContainerSpec": container }
         })];
 
+        assert!(converged(&service, &tasks, &deployment, now).unwrap());
+
+        deployment.replicas = Some(2);
+        assert!(!converged(&service, &tasks, &deployment, now).unwrap());
+        let tasks = [tasks.clone(), tasks].concat();
         assert!(converged(&service, &tasks, &deployment, now).unwrap());
     }
 }
