@@ -63,6 +63,7 @@ impl Command {
                 data.application_id = Some(application_id.clone());
                 CommandName::Routes
             }
+            Self::Spread => CommandName::Spread,
             Self::Daemon => CommandName::Daemon,
         };
         (name, data)
@@ -306,6 +307,14 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             Ok(CommandData::Routes {
                 message: "application routes updated",
                 application_id,
+            })
+        }
+        Command::Spread => {
+            let spread = deployment::spread().await?;
+            Ok(CommandData::Spread {
+                message: "applications spread over the project's nodes",
+                moved: spread.moved,
+                failed: spread.failed,
             })
         }
         Command::Daemon => {

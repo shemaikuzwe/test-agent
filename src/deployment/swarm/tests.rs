@@ -5,7 +5,12 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::{DEPLOYMENT_LABEL, converged, stack_spec};
-use crate::deployment::types::Deployment;
+use crate::deployment::{placement::Placement, types::Deployment};
+
+const SINGLE_NODE: Placement = Placement {
+    update_order: "start-first",
+    reserve_memory: false,
+};
 
 #[test]
 fn mounts_a_volume_and_stops_the_old_task_first() {
@@ -19,14 +24,20 @@ fn mounts_a_volume_and_stops_the_old_task_first() {
         memory_mb: None,
         replicas: None,
     };
-    let spec = stack_spec(&deployment);
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
     let deploy = &spec["services"]["app"]["deploy"];
     assert!(spec.get("volumes").is_none());
     assert!(deploy.get("placement").is_none());
     assert_eq!(deploy["update_config"]["order"], "start-first");
 
     deployment.volume_path = Some("/var/lib/postgresql/data".to_owned());
-    let spec = stack_spec(&deployment);
+    let spec = stack_spec(
+        &deployment,
+        &Placement {
+            update_order: "stop-first",
+            reserve_memory: true,
+        },
+    );
     let deploy = &spec["services"]["app"]["deploy"];
     assert_eq!(
         spec["services"]["app"]["volumes"],
@@ -53,12 +64,12 @@ fn runs_the_requested_replicas_without_a_volume() {
         memory_mb: None,
         replicas: None,
     };
-    let spec = stack_spec(&deployment);
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(spec["services"]["app"]["deploy"]["replicas"], 1);
 
     deployment.replicas = Some(3);
     assert!(deployment.validate().is_ok());
-    let spec = stack_spec(&deployment);
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(spec["services"]["app"]["deploy"]["replicas"], 3);
 
     deployment.volume_path = Some("/data".to_owned());
@@ -81,15 +92,27 @@ fn limits_memory_when_requested() {
         memory_mb: None,
         replicas: None,
     };
-    let spec = stack_spec(&deployment);
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert!(spec["services"]["app"]["deploy"].get("resources").is_none());
 
     deployment.memory_mb = Some(512);
     assert!(deployment.validate().is_ok());
-    let spec = stack_spec(&deployment);
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(
         spec["services"]["app"]["deploy"]["resources"],
         json!({ "limits": { "memory": "512M" } })
+    );
+
+    let spec = stack_spec(
+        &deployment,
+        &Placement {
+            update_order: "start-first",
+            reserve_memory: true,
+        },
+    );
+    assert_eq!(
+        spec["services"]["app"]["deploy"]["resources"],
+        json!({ "limits": { "memory": "512M" }, "reservations": { "memory": "512M" } })
     );
 
     deployment.memory_mb = Some(0);
@@ -108,12 +131,12 @@ fn registers_an_internal_address_for_a_named_service() {
         memory_mb: None,
         replicas: None,
     };
-    let spec = stack_spec(&deployment);
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(spec["services"]["app"]["networks"], json!(["sl-proxy"]));
 
     deployment.service_name = Some("postgres".to_owned());
     assert!(deployment.validate().is_ok());
-    let spec = stack_spec(&deployment);
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(
         spec["services"]["app"]["networks"],
         json!({ "sl-proxy": { "aliases": ["postgres.internal"] } })

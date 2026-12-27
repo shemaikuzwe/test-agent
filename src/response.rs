@@ -24,6 +24,7 @@ pub enum CommandName {
     Running,
     Remove,
     Routes,
+    Spread,
     Daemon,
 }
 
@@ -166,6 +167,11 @@ pub enum CommandData {
     Routes {
         message: &'static str,
         application_id: String,
+    },
+    Spread {
+        message: &'static str,
+        moved: Vec<String>,
+        failed: Vec<String>,
     },
     Daemon {
         message: &'static str,

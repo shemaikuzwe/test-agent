@@ -1,6 +1,8 @@
+mod placement;
 mod swarm;
 pub mod types;
 
+pub use placement::spread;
 pub(crate) use swarm::deploy;
 pub use swarm::{remove, running};
 

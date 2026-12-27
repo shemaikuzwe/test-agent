@@ -14,6 +14,9 @@ services:
       - alloy_data:/var/lib/alloy
     deploy:
       mode: global
+      resources:
+        reservations:
+          memory: 128M
       restart_policy:
         condition: any
 

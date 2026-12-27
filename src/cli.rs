@@ -66,6 +66,8 @@ pub enum Command {
         #[arg(long, value_delimiter = ',')]
         hostnames: Vec<String>,
     },
+    /// Move applications without a volume onto the nodes with free memory.
+    Spread,
     Daemon,
 }
 

@@ -216,6 +216,27 @@ sl-runner submit ... --replicas 3
 The deployment succeeds once every copy is running, and `--memory-mb` applies to each one.
 Applications with a volume always run one copy, on the Swarm manager that holds their data.
 
+## Several nodes
+
+After another node joins the Swarm, move the running applications onto the nodes with
+free memory:
+
+```sh
+sl-runner spread
+```
+
+Applications with a volume stay on the manager. With more than one node, every deployment
+reserves its memory. A new copy starts before the old one stops when a node has room for it;
+otherwise the old copy stops first. A deployment that fits on no node fails and leaves the
+running copies alone.
+
+The log collector reserves 128 MB on every node, so applications never take the memory the
+system needs. Set it once on nodes installed before this version:
+
+```sh
+sudo docker service update --reserve-memory 128M sl-logs_alloy
+```
+
 ## Rollback
 
 Restore a successful deployment from this runner's local history:

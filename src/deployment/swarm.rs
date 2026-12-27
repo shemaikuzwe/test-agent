@@ -8,17 +8,15 @@ use tokio::{io::AsyncWriteExt, process::Command, time};
 
 use crate::response::ErrorCode;
 
-use super::types::{Deployment, RunningDeployment, validate_application_id};
+use super::{
+    placement::{Placement, place},
+    types::{Deployment, RunningDeployment, validate_application_id},
+};
 
 const DEPLOYMENT_LABEL: &str = "sl-runner.deployment-id";
 const STARTUP_WINDOW_SECONDS: i64 = 10;
 
-fn stack_spec(deployment: &Deployment) -> Value {
-    let update_order = if deployment.volume_path.is_some() {
-        "stop-first"
-    } else {
-        "start-first"
-    };
+fn stack_spec(deployment: &Deployment, placement: &Placement) -> Value {
     let mut spec = json!({
         "version": "3.8",
         "services": {
@@ -42,10 +40,10 @@ fn stack_spec(deployment: &Deployment) -> Value {
                     "restart_policy": { "condition": "any" },
                     "update_config": {
                         "parallelism": 1,
-                        "order": update_order,
+                        "order": placement.update_order,
                         "failure_action": "rollback"
                     },
-                    "rollback_config": { "parallelism": 1, "order": update_order }
+                    "rollback_config": { "parallelism": 1, "order": placement.update_order }
                 }
             }
         },
@@ -63,8 +61,12 @@ fn stack_spec(deployment: &Deployment) -> Value {
             json!({ "constraints": ["node.role == manager"] });
     }
     if let Some(memory_mb) = deployment.memory_mb {
-        spec["services"]["app"]["deploy"]["resources"] =
-            json!({ "limits": { "memory": format!("{memory_mb}M") } });
+        let memory = json!({ "memory": format!("{memory_mb}M") });
+        let resources = &mut spec["services"]["app"]["deploy"]["resources"];
+        *resources = json!({ "limits": memory });
+        if placement.reserve_memory {
+            resources["reservations"] = memory;
+        }
     }
     spec
 }
@@ -72,7 +74,8 @@ fn stack_spec(deployment: &Deployment) -> Value {
 pub(crate) async fn deploy(deployment: &Deployment) -> Result<()> {
     let stack = format!("sl-{}", deployment.application_id);
     let service_name = format!("{stack}_app");
-    let spec = serde_json::to_vec(&stack_spec(deployment))?;
+    let placement = place(deployment).await?;
+    let spec = serde_json::to_vec(&stack_spec(deployment, &placement))?;
     // Digests are already supplied by the backend; registry resolution is unnecessary.
     docker(
         &[
@@ -94,7 +97,7 @@ pub(crate) async fn deploy(deployment: &Deployment) -> Result<()> {
         let services: Vec<Value> =
             serde_json::from_slice(&output).context("parse service inspection")?;
         let service = services.first().context("Docker returned no service")?;
-        let tasks = inspect_tasks(&service_name).await?;
+        let tasks = inspect_tasks(&["service", "ps", &service_name]).await?;
         if converged(service, &tasks, deployment, Utc::now())? {
             return Ok(());
         }
@@ -103,13 +106,11 @@ pub(crate) async fn deploy(deployment: &Deployment) -> Result<()> {
     }
 }
 
-async fn inspect_tasks(service_name: &str) -> Result<Vec<Value>> {
+pub(super) async fn inspect_tasks(list: &[&str]) -> Result<Vec<Value>> {
+    let mut list = list.to_vec();
+    list.extend(["--quiet", "--no-trunc"]);
     for attempt in 0..3 {
-        let output = docker(
-            &["service", "ps", "--quiet", "--no-trunc", service_name],
-            None,
-        )
-        .await?;
+        let output = docker(&list, None).await?;
         let ids = std::str::from_utf8(&output).context("parse task IDs")?;
         let ids: Vec<&str> = ids.split_whitespace().collect();
         if ids.is_empty() {
@@ -162,7 +163,7 @@ pub async fn running(application_id: &str) -> Result<Vec<RunningDeployment>> {
         return Err(anyhow::anyhow!("application service not found")
             .context(ErrorCode::ApplicationNotFound));
     }
-    let tasks = inspect_tasks(&service)
+    let tasks = inspect_tasks(&["service", "ps", &service])
         .await
         .context(ErrorCode::DockerError)?;
     running_deployments(&tasks).context(ErrorCode::DockerError)
@@ -206,7 +207,7 @@ pub async fn remove(application_id: &str) -> Result<()> {
     Ok(())
 }
 
-async fn docker(args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>> {
+pub(super) async fn docker(args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>> {
     let output = docker_output(args, input).await?;
     ensure!(
         output.status.success(),
