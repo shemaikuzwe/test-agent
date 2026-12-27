@@ -13,7 +13,7 @@ use super::{
     types::{Deployment, RunningDeployment, validate_application_id},
 };
 
-const DEPLOYMENT_LABEL: &str = "sl-runner.deployment-id";
+pub(super) const DEPLOYMENT_LABEL: &str = "sl-runner.deployment-id";
 const STARTUP_WINDOW_SECONDS: i64 = 10;
 
 fn stack_spec(deployment: &Deployment, placement: &Placement) -> Value {

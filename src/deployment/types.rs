@@ -115,6 +115,15 @@ pub struct RunningDeployment {
     pub image: String,
 }
 
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationCrashes {
+    pub application_id: String,
+    pub running: bool,
+    pub crashes: usize,
+    pub exit_code: Option<i64>,
+}
+
 // Application IDs become Docker stack names; accept hosting CUIDs and existing UUIDs.
 pub fn validate_application_id(id: &str) -> Result<()> {
     ensure!(

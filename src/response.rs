@@ -8,7 +8,7 @@ use clap::ValueEnum;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::deployment::types::{DeploymentStatus, JobState, RunningDeployment};
+use crate::deployment::types::{ApplicationCrashes, DeploymentStatus, JobState, RunningDeployment};
 
 #[derive(Clone, Copy, Debug, Serialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
@@ -25,6 +25,7 @@ pub enum CommandName {
     Remove,
     Routes,
     Spread,
+    Crashes,
     Daemon,
 }
 
@@ -172,6 +173,9 @@ pub enum CommandData {
         message: &'static str,
         moved: Vec<String>,
         failed: Vec<String>,
+    },
+    Crashes {
+        applications: Vec<ApplicationCrashes>,
     },
     Daemon {
         message: &'static str,

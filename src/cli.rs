@@ -68,6 +68,8 @@ pub enum Command {
     },
     /// Move applications without a volume onto the nodes with free memory.
     Spread,
+    /// List every application with its crashes in the last 10 minutes.
+    Crashes,
     Daemon,
 }
 

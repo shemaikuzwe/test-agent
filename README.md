@@ -237,6 +237,19 @@ system needs. Set it once on nodes installed before this version:
 sudo docker service update --reserve-memory 128M sl-logs_alloy
 ```
 
+## Crashes
+
+List every application with its crashes in the last 10 minutes. Run it on the main node; it
+covers the applications on all nodes:
+
+```sh
+sl-runner crashes
+```
+
+`crashes` is the count of the copy that crashed most, and only covers the newest deployment.
+Copies stopped by a deployment or a move are not crashes. `exitCode` belongs to the last
+crash; `137` usually means the application ran out of memory.
+
 ## Rollback
 
 Restore a successful deployment from this runner's local history:
