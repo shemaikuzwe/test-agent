@@ -1,7 +1,9 @@
+mod crashes;
 mod placement;
 mod swarm;
 pub mod types;
 
+pub use crashes::crashes;
 pub use placement::spread;
 pub(crate) use swarm::deploy;
 pub use swarm::{remove, running};

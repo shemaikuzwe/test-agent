@@ -64,6 +64,7 @@ impl Command {
                 CommandName::Routes
             }
             Self::Spread => CommandName::Spread,
+            Self::Crashes => CommandName::Crashes,
             Self::Daemon => CommandName::Daemon,
         };
         (name, data)
@@ -317,6 +318,9 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
                 failed: spread.failed,
             })
         }
+        Command::Crashes => Ok(CommandData::Crashes {
+            applications: deployment::crashes().await?,
+        }),
         Command::Daemon => {
             let mut conn = Store::open(state_dir)
                 .await
