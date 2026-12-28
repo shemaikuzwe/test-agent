@@ -199,6 +199,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             env_stdin,
             volume_path,
             memory_mb,
+            memory_limit_mb,
             replicas,
             health_path,
         } => {
@@ -214,6 +215,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
                 },
                 volume_path,
                 memory_mb,
+                memory_limit_mb,
                 replicas,
                 health_path,
             };

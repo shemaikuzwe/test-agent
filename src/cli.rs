@@ -38,8 +38,12 @@ pub enum Command {
         env_stdin: bool,
         #[arg(long)]
         volume_path: Option<String>,
+        /// Memory the application counts as when nodes are filled.
         #[arg(long)]
         memory_mb: Option<i32>,
+        /// Memory a container can use before it restarts. Defaults to `--memory-mb`.
+        #[arg(long, requires = "memory_mb")]
+        memory_limit_mb: Option<i32>,
         #[arg(long)]
         replicas: Option<i32>,
         /// HTTP path that must answer on the `PORT` environment variable.

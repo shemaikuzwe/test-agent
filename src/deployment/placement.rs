@@ -10,7 +10,7 @@ use tokio::time;
 use crate::response::ErrorCode;
 
 use super::{
-    swarm::{docker, inspect_tasks},
+    swarm::{MEMORY_LABEL, docker, inspect_tasks},
     types::Deployment,
 };
 
@@ -94,15 +94,16 @@ impl Cluster {
             .iter()
             .filter(|task| listed.insert(task["ID"].as_str()))
             .filter_map(|task| {
+                let labels = task.pointer("/Spec/ContainerSpec/Labels")?;
+                let memory = labels
+                    .get(MEMORY_LABEL)
+                    .and_then(|memory_mb| memory_mb.as_str()?.parse::<i64>().ok())
+                    .map(|memory_mb| memory_mb * MIB)
+                    .or_else(|| task.pointer("/Spec/Resources/Limits/MemoryBytes")?.as_i64())?;
                 Some(Task {
                     node_id: task["NodeID"].as_str()?.to_owned(),
-                    application_id: task
-                        .pointer("/Spec/ContainerSpec/Labels/sl-runner.application-id")?
-                        .as_str()?
-                        .to_owned(),
-                    memory: task
-                        .pointer("/Spec/Resources/Limits/MemoryBytes")?
-                        .as_i64()?,
+                    application_id: labels.get("sl-runner.application-id")?.as_str()?.to_owned(),
+                    memory,
                     has_volume: task
                         .pointer("/Spec/ContainerSpec/Mounts")
                         .and_then(Value::as_array)
@@ -138,7 +139,7 @@ impl Cluster {
         }
         ensure!(
             self.room(copies, true) >= copies.count,
-            "Not enough free memory on {} for {} x {}MB. Lower the memory of a service or remove one, then try again.",
+            "Not enough free memory on {} for {} x {}MB. Remove a service or a replica or add a node, then try again.",
             if copies.has_volume {
                 "the main node"
             } else {

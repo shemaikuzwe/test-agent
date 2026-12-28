@@ -197,12 +197,20 @@ The data lives in the Docker volume `sl-<application-id>_data`. Updates use `sto
 so two containers never write to it together, which causes brief downtime. Rollback
 restores the image, not the data, and `remove` keeps the volume.
 
-## Memory limit
+## Memory
 
-Pass `--memory-mb` to cap the container's memory. Without it, memory is unlimited:
+Pass `--memory-mb` to set the memory an application counts as when nodes are filled. The
+container restarts when it goes over. Without it, memory is unlimited:
 
 ```sh
 sl-runner submit ... --memory-mb 512
+```
+
+Pass `--memory-limit-mb` as well to let the container use more while the node has free
+memory. This one still counts as 512 MB and restarts above 2 GB:
+
+```sh
+sl-runner submit ... --memory-mb 512 --memory-limit-mb 2048
 ```
 
 ## Replicas
