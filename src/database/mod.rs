@@ -38,6 +38,7 @@ struct JobRecord {
     service_name: Option<String>,
     memory_mb: Option<i32>,
     replicas: Option<i32>,
+    health_path: Option<String>,
 }
 
 pub struct Job {
@@ -71,6 +72,7 @@ impl TryFrom<JobRecord> for Job {
                 service_name: record.service_name,
                 memory_mb: record.memory_mb,
                 replicas: record.replicas,
+                health_path: record.health_path,
             },
             state: JobState::parse(&record.state)?,
             error: record.error,
@@ -137,6 +139,7 @@ impl Store {
                 jobs::service_name.eq(&deployment.service_name),
                 jobs::memory_mb.eq(deployment.memory_mb),
                 jobs::replicas.eq(deployment.replicas),
+                jobs::health_path.eq(&deployment.health_path),
                 jobs::state.eq(JobState::Pending.as_str()),
                 jobs::updated_at.eq(now),
                 jobs::created_at.eq(now),

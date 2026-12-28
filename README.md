@@ -216,6 +216,21 @@ sl-runner submit ... --replicas 3
 The deployment succeeds once every copy is running, and `--memory-mb` applies to each one.
 Applications with a volume always run one copy, on the Swarm manager that holds their data.
 
+## Health check
+
+Pass `--health-path` to check an application over HTTP, on the port in its `PORT`
+environment variable. Without it, no check is added:
+
+```sh
+sl-runner submit ... --env-stdin --health-path /health <<< '{"PORT":"3000"}'
+```
+
+Any 2xx or 3xx answer is healthy. A new copy gets traffic once it is healthy, and a deployment
+whose copies never become healthy fails. A copy that later fails three checks in a row is
+replaced. The first 60 seconds are for starting up and failures in them do not count.
+
+The check runs inside the container and needs `bash` in the image.
+
 ## Several nodes
 
 After another node joins the Swarm, move the running applications onto the nodes with

@@ -42,6 +42,9 @@ pub enum Command {
         memory_mb: Option<i32>,
         #[arg(long)]
         replicas: Option<i32>,
+        /// HTTP path that must answer on the `PORT` environment variable.
+        #[arg(long)]
+        health_path: Option<String>,
     },
     Rollback {
         deployment_id: Uuid,
