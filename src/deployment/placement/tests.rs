@@ -66,6 +66,14 @@ fn starts_the_new_copy_first_when_a_node_has_room() {
 }
 
 #[test]
+fn counts_the_memory_of_an_app_instead_of_its_limit() {
+    let mut web = task("main", "web", 2048);
+    web["Spec"]["ContainerSpec"]["Labels"]["sl-runner.memory-mb"] = json!("512");
+    let cluster = two_nodes(&[web, task("app", "old", 1024)]);
+    assert_eq!(cluster.room(&copies(512, 1), false), 3);
+}
+
+#[test]
 fn counts_a_task_listed_twice_once() {
     let web = task("main", "web", 1024);
     let cluster = two_nodes(&[web.clone(), web, task("app", "worker", 1024)]);

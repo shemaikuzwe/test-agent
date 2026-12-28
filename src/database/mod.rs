@@ -39,6 +39,7 @@ struct JobRecord {
     memory_mb: Option<i32>,
     replicas: Option<i32>,
     health_path: Option<String>,
+    memory_limit_mb: Option<i32>,
 }
 
 pub struct Job {
@@ -71,6 +72,7 @@ impl TryFrom<JobRecord> for Job {
                 volume_path: record.volume_path,
                 service_name: record.service_name,
                 memory_mb: record.memory_mb,
+                memory_limit_mb: record.memory_limit_mb,
                 replicas: record.replicas,
                 health_path: record.health_path,
             },
@@ -138,6 +140,7 @@ impl Store {
                 jobs::volume_path.eq(&deployment.volume_path),
                 jobs::service_name.eq(&deployment.service_name),
                 jobs::memory_mb.eq(deployment.memory_mb),
+                jobs::memory_limit_mb.eq(deployment.memory_limit_mb),
                 jobs::replicas.eq(deployment.replicas),
                 jobs::health_path.eq(&deployment.health_path),
                 jobs::state.eq(JobState::Pending.as_str()),

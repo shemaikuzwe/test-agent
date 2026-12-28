@@ -4,7 +4,7 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{DEPLOYMENT_LABEL, converged, stack_spec};
+use super::{DEPLOYMENT_LABEL, MEMORY_LABEL, converged, stack_spec};
 use crate::deployment::{placement::Placement, types::Deployment};
 
 const SINGLE_NODE: Placement = Placement {
@@ -22,6 +22,7 @@ fn mounts_a_volume_and_stops_the_old_task_first() {
         env: BTreeMap::new(),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: None,
     };
@@ -63,6 +64,7 @@ fn runs_the_requested_replicas_without_a_volume() {
         env: BTreeMap::new(),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: None,
     };
@@ -92,6 +94,7 @@ fn limits_memory_when_requested() {
         env: BTreeMap::new(),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: None,
     };
@@ -123,6 +126,39 @@ fn limits_memory_when_requested() {
 }
 
 #[test]
+fn lets_a_container_use_more_memory_than_it_reserves() {
+    let mut deployment: Deployment = serde_json::from_value(json!({
+        "deploymentId": Uuid::new_v4(),
+        "applicationId": "application",
+        "image": format!("registry/application@sha256:{}", "a".repeat(64)),
+        "env": {},
+        "memoryMb": 512,
+        "memoryLimitMb": 2048
+    }))
+    .unwrap();
+    assert!(deployment.validate().is_ok());
+    let spec = stack_spec(
+        &deployment,
+        &Placement {
+            update_order: "start-first",
+            reserve_memory: true,
+        },
+    );
+    let app = &spec["services"]["app"];
+    assert_eq!(
+        app["deploy"]["resources"],
+        json!({ "limits": { "memory": "2048M" }, "reservations": { "memory": "512M" } })
+    );
+    assert_eq!(app["labels"][MEMORY_LABEL], "512");
+
+    deployment.memory_limit_mb = Some(511);
+    assert!(deployment.validate().is_err());
+    deployment.memory_limit_mb = Some(2048);
+    deployment.memory_mb = None;
+    assert!(deployment.validate().is_err());
+}
+
+#[test]
 fn checks_the_health_path_when_requested() {
     let mut deployment = Deployment {
         deployment_id: Uuid::new_v4(),
@@ -132,6 +168,7 @@ fn checks_the_health_path_when_requested() {
         env: BTreeMap::from([("PORT".to_owned(), "3000".to_owned())]),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: None,
     };
@@ -164,6 +201,7 @@ fn registers_an_internal_address_for_a_named_service() {
         env: BTreeMap::new(),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: None,
     };
@@ -192,6 +230,7 @@ fn waits_for_swarm_to_apply_the_requested_deployment() {
         env: BTreeMap::new(),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: None,
     };
@@ -219,6 +258,7 @@ fn accepts_docker_normalized_image_names() {
         env: BTreeMap::new(),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: None,
     };
@@ -250,6 +290,7 @@ fn reports_a_running_requested_deployment_after_the_startup_window() {
         env: BTreeMap::new(),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: None,
     };
@@ -286,6 +327,7 @@ fn reports_the_failed_container_before_the_rollback() {
         env: BTreeMap::new(),
         volume_path: None,
         memory_mb: None,
+        memory_limit_mb: None,
         replicas: None,
         health_path: Some("/health".to_owned()),
     };

@@ -14,6 +14,7 @@ use super::{
 };
 
 pub(super) const DEPLOYMENT_LABEL: &str = "sl-runner.deployment-id";
+pub(super) const MEMORY_LABEL: &str = "sl-runner.memory-mb";
 const STARTUP_WINDOW_SECONDS: i64 = 10;
 const HEALTH_SCRIPT: &str = r#"exec 3<>"/dev/tcp/127.0.0.1/$PORT" && printf 'GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' "$0" >&3 && read -r _ status _ <&3 && [[ $status == [23]* ]]"#;
 
@@ -71,11 +72,13 @@ fn stack_spec(deployment: &Deployment, placement: &Placement) -> Value {
         });
     }
     if let Some(memory_mb) = deployment.memory_mb {
-        let memory = json!({ "memory": format!("{memory_mb}M") });
-        let resources = &mut spec["services"]["app"]["deploy"]["resources"];
-        *resources = json!({ "limits": memory });
+        let memory_limit_mb = deployment.memory_limit_mb.unwrap_or(memory_mb);
+        let app = &mut spec["services"]["app"];
+        app["labels"][MEMORY_LABEL] = json!(memory_mb.to_string());
+        let resources = &mut app["deploy"]["resources"];
+        *resources = json!({ "limits": { "memory": format!("{memory_limit_mb}M") } });
         if placement.reserve_memory {
-            resources["reservations"] = memory;
+            resources["reservations"] = json!({ "memory": format!("{memory_mb}M") });
         }
     }
     spec

@@ -14,6 +14,7 @@ pub struct Deployment {
     pub env: BTreeMap<String, String>,
     pub volume_path: Option<String>,
     pub memory_mb: Option<i32>,
+    pub memory_limit_mb: Option<i32>,
     pub replicas: Option<i32>,
     pub health_path: Option<String>,
 }
@@ -42,7 +43,14 @@ impl Deployment {
             validate_volume_path(path)?;
         }
         if let Some(memory_mb) = self.memory_mb {
-            ensure!(memory_mb >= 6, "memory limit must be at least 6 MB");
+            ensure!(memory_mb >= 6, "memory must be at least 6 MB");
+        }
+        if let Some(memory_limit_mb) = self.memory_limit_mb {
+            ensure!(
+                self.memory_mb
+                    .is_some_and(|memory_mb| memory_limit_mb >= memory_mb),
+                "memory limit must be at least the application's memory"
+            );
         }
         if let Some(replicas) = self.replicas {
             ensure!(replicas >= 1, "replicas must be at least 1");
