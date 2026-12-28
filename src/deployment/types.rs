@@ -15,6 +15,7 @@ pub struct Deployment {
     pub volume_path: Option<String>,
     pub memory_mb: Option<i32>,
     pub replicas: Option<i32>,
+    pub health_path: Option<String>,
 }
 
 impl Deployment {
@@ -48,6 +49,16 @@ impl Deployment {
             ensure!(
                 replicas == 1 || self.volume_path.is_none(),
                 "an application with a volume cannot have replicas"
+            );
+        }
+        if let Some(path) = &self.health_path {
+            ensure!(
+                path.starts_with('/') && path.bytes().all(|byte| byte.is_ascii_graphic()),
+                "health path must start with / and contain no spaces"
+            );
+            ensure!(
+                self.env.contains_key("PORT"),
+                "a health path requires the PORT environment variable"
             );
         }
         let (name, digest) = self

@@ -16,5 +16,6 @@ diesel::table! {
         service_name -> Nullable<Text>,
         memory_mb -> Nullable<Integer>,
         replicas -> Nullable<Integer>,
+        health_path -> Nullable<Text>,
     }
 }

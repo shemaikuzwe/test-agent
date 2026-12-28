@@ -23,6 +23,7 @@ fn mounts_a_volume_and_stops_the_old_task_first() {
         volume_path: None,
         memory_mb: None,
         replicas: None,
+        health_path: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     let deploy = &spec["services"]["app"]["deploy"];
@@ -63,6 +64,7 @@ fn runs_the_requested_replicas_without_a_volume() {
         volume_path: None,
         memory_mb: None,
         replicas: None,
+        health_path: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(spec["services"]["app"]["deploy"]["replicas"], 1);
@@ -91,6 +93,7 @@ fn limits_memory_when_requested() {
         volume_path: None,
         memory_mb: None,
         replicas: None,
+        health_path: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert!(spec["services"]["app"]["deploy"].get("resources").is_none());
@@ -120,6 +123,38 @@ fn limits_memory_when_requested() {
 }
 
 #[test]
+fn checks_the_health_path_when_requested() {
+    let mut deployment = Deployment {
+        deployment_id: Uuid::new_v4(),
+        application_id: "application".to_owned(),
+        service_name: None,
+        image: format!("registry/application@sha256:{}", "a".repeat(64)),
+        env: BTreeMap::from([("PORT".to_owned(), "3000".to_owned())]),
+        volume_path: None,
+        memory_mb: None,
+        replicas: None,
+        health_path: None,
+    };
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
+    assert!(spec["services"]["app"].get("healthcheck").is_none());
+
+    deployment.health_path = Some("/health?probe=$1".to_owned());
+    assert!(deployment.validate().is_ok());
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
+    let test = &spec["services"]["app"]["healthcheck"]["test"];
+    assert_eq!(test[4], "/health?probe=$$1");
+    assert!(!test[3].as_str().unwrap().replace("$$", "").contains('$'));
+
+    for path in ["", "health", "/health check", "/health\r\nHost: other"] {
+        deployment.health_path = Some(path.to_owned());
+        assert!(deployment.validate().is_err());
+    }
+    deployment.health_path = Some("/health".to_owned());
+    deployment.env.clear();
+    assert!(deployment.validate().is_err());
+}
+
+#[test]
 fn registers_an_internal_address_for_a_named_service() {
     let mut deployment = Deployment {
         deployment_id: Uuid::new_v4(),
@@ -130,6 +165,7 @@ fn registers_an_internal_address_for_a_named_service() {
         volume_path: None,
         memory_mb: None,
         replicas: None,
+        health_path: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(spec["services"]["app"]["networks"], json!(["sl-proxy"]));
@@ -157,6 +193,7 @@ fn waits_for_swarm_to_apply_the_requested_deployment() {
         volume_path: None,
         memory_mb: None,
         replicas: None,
+        health_path: None,
     };
     let service = json!({
         "Spec": {
@@ -183,6 +220,7 @@ fn accepts_docker_normalized_image_names() {
         volume_path: None,
         memory_mb: None,
         replicas: None,
+        health_path: None,
     };
     let now = Utc::now();
     let container = json!({
@@ -213,6 +251,7 @@ fn reports_a_running_requested_deployment_after_the_startup_window() {
         volume_path: None,
         memory_mb: None,
         replicas: None,
+        health_path: None,
     };
     let now = Utc::now();
     let container = json!({
@@ -235,4 +274,40 @@ fn reports_a_running_requested_deployment_after_the_startup_window() {
     assert!(!converged(&service, &tasks, &deployment, now).unwrap());
     let tasks = [tasks.clone(), tasks].concat();
     assert!(converged(&service, &tasks, &deployment, now).unwrap());
+}
+
+#[test]
+fn reports_the_failed_container_before_the_rollback() {
+    let deployment = Deployment {
+        deployment_id: Uuid::new_v4(),
+        application_id: "application".to_owned(),
+        service_name: None,
+        image: format!("registry/application@sha256:{}", "a".repeat(64)),
+        env: BTreeMap::new(),
+        volume_path: None,
+        memory_mb: None,
+        replicas: None,
+        health_path: Some("/health".to_owned()),
+    };
+    let container = json!({
+        "Labels": { DEPLOYMENT_LABEL: deployment.deployment_id.to_string() }
+    });
+    let service = json!({
+        "Spec": { "TaskTemplate": { "ContainerSpec": { "Labels": {} } } },
+        "UpdateStatus": { "State": "rollback_started", "Message": "update rolled back" }
+    });
+    let tasks = ["shutdown", "complete"].map(|state| {
+        json!({
+            "DesiredState": "shutdown",
+            "Status": { "State": state, "ContainerStatus": { "ExitCode": 0 } },
+            "Spec": { "ContainerSpec": container }
+        })
+    });
+
+    let error = converged(&service, &tasks, &deployment, Utc::now()).unwrap_err();
+    assert!(error.to_string().contains("task complete"));
+    assert!(error.to_string().contains("health check at /health"));
+
+    let error = converged(&service, &[], &deployment, Utc::now()).unwrap_err();
+    assert!(error.to_string().contains("update rolled back"));
 }

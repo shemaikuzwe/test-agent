@@ -15,6 +15,7 @@ use super::{
 
 pub(super) const DEPLOYMENT_LABEL: &str = "sl-runner.deployment-id";
 const STARTUP_WINDOW_SECONDS: i64 = 10;
+const HEALTH_SCRIPT: &str = r#"exec 3<>"/dev/tcp/127.0.0.1/$PORT" && printf 'GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' "$0" >&3 && read -r _ status _ <&3 && [[ $status == [23]* ]]"#;
 
 fn stack_spec(deployment: &Deployment, placement: &Placement) -> Value {
     let mut spec = json!({
@@ -59,6 +60,15 @@ fn stack_spec(deployment: &Deployment, placement: &Placement) -> Value {
         spec["volumes"] = json!({ "data": {} });
         spec["services"]["app"]["deploy"]["placement"] =
             json!({ "constraints": ["node.role == manager"] });
+    }
+    if let Some(path) = &deployment.health_path {
+        spec["services"]["app"]["healthcheck"] = json!({
+            "test": ["CMD", "bash", "-c", HEALTH_SCRIPT.replace('$', "$$"), path.replace('$', "$$")],
+            "interval": "10s",
+            "timeout": "5s",
+            "retries": 3,
+            "start_period": "60s"
+        });
     }
     if let Some(memory_mb) = deployment.memory_mb {
         let memory = json!({ "memory": format!("{memory_mb}M") });
@@ -262,6 +272,44 @@ fn converged(
     deployment: &Deployment,
     now: DateTime<Utc>,
 ) -> Result<bool> {
+    let matching: Vec<&Value> = tasks
+        .iter()
+        .filter(|task| {
+            task.pointer("/Spec/ContainerSpec")
+                .is_some_and(|container| requested_container(container, deployment))
+        })
+        .collect();
+    // A replacement must not hide a task that already exited during startup.
+    let stopped = matching
+        .iter()
+        .filter_map(|task| {
+            let state = task.pointer("/Status/State").and_then(Value::as_str)?;
+            matches!(
+                state,
+                "rejected" | "failed" | "complete" | "shutdown" | "orphaned" | "remove"
+            )
+            .then_some((task, state))
+        })
+        .min_by_key(|(_, state)| *state == "shutdown");
+    if let Some((task, state)) = stopped {
+        let exit = task
+            .pointer("/Status/ContainerStatus/ExitCode")
+            .and_then(Value::as_i64)
+            .map(|code| format!(" (exit code {code})"))
+            .unwrap_or_default();
+        bail!(
+            "deployment task {state}{exit}: {}. Check runtime logs for more details.",
+            task.pointer("/Status/Err")
+                .and_then(Value::as_str)
+                .filter(|reason| !reason.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| match &deployment.health_path {
+                    Some(path) =>
+                        format!("container exited or did not pass its health check at {path}"),
+                    None => "container exited before startup completed".to_owned(),
+                })
+        );
+    }
     let update = service
         .pointer("/UpdateStatus/State")
         .and_then(Value::as_str);
@@ -283,33 +331,6 @@ fn converged(
     // Swarm can briefly expose the previous specification after accepting an update.
     if !requested_container(container, deployment) {
         return Ok(false);
-    }
-    let matching: Vec<&Value> = tasks
-        .iter()
-        .filter(|task| {
-            task.pointer("/Spec/ContainerSpec")
-                .is_some_and(|container| requested_container(container, deployment))
-        })
-        .collect();
-    // A replacement must not hide a task that already exited during startup.
-    for task in &matching {
-        if let Some(
-            state @ ("rejected" | "failed" | "complete" | "shutdown" | "orphaned" | "remove"),
-        ) = task.pointer("/Status/State").and_then(Value::as_str)
-        {
-            let exit = task
-                .pointer("/Status/ContainerStatus/ExitCode")
-                .and_then(Value::as_i64)
-                .map(|code| format!(" (exit code {code})"))
-                .unwrap_or_default();
-            bail!(
-                "deployment task {state}{exit}: {}. Check runtime logs for more details.",
-                task.pointer("/Status/Err")
-                    .and_then(Value::as_str)
-                    .filter(|reason| !reason.is_empty())
-                    .unwrap_or("container exited before startup completed")
-            );
-        }
     }
     let mut ready = 0;
     for task in matching {
