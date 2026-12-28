@@ -10,7 +10,7 @@ fi
 step=0
 installation_failed() {
   local status=$?
-  printf '%sInstallation failed at step %s/9 (exit %s).%s\n' "$red" "$step" "$status" "$reset" >&2
+  printf '%sInstallation failed at step %s/8 (exit %s).%s\n' "$red" "$step" "$status" "$reset" >&2
   exit "$status"
 }
 trap installation_failed ERR
@@ -47,16 +47,16 @@ while (($#)); do
 done
 
 step=1
-printf '%s[1/9] Checking installation inputs and host...%s\n' "$blue" "$reset"
+printf '%s[1/8] Checking installation inputs and host...%s\n' "$blue" "$reset"
 [[ $EUID -eq 0 ]] || { echo 'Run as root.' >&2; exit 1; }
 [[ -n $registry ]] || { echo 'Required argument: --registry HOST[:PORT]' >&2; exit 1; }
 [[ -d /run/systemd/system ]] || { echo 'A running systemd is required.' >&2; exit 1; }
 # shellcheck source=/dev/null
 . /etc/os-release
 [[ $ID == ubuntu ]] || { echo 'This installer supports Ubuntu.' >&2; exit 1; }
-for dependency in docker dockerd; do
+for dependency in docker dockerd jq; do
   command -v "$dependency" >/dev/null || {
-    echo 'Docker Engine and its CLI must be installed before running this installer.' >&2; exit 1;
+    echo "$dependency must be installed before running this installer." >&2; exit 1;
   }
 done
 
@@ -112,12 +112,7 @@ if [[ -n $loki_url ]]; then
 fi
 
 step=2
-printf '%s[2/9] Installing runtime dependencies...%s\n' "$blue" "$reset"
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates jq libsqlite3-0
-
-step=3
-printf '%s[3/9] Preparing runner files...%s\n' "$blue" "$reset"
+printf '%s[2/8] Preparing runner files...%s\n' "$blue" "$reset"
 # Stage inputs before replacing installed files, including when upgrading in place.
 install -m 0755 "$binary" "$staging/sl-runner"
 install -m 0644 "$script_dir/../sl-runner.service" "$install_dir/sl-runner-cleanup.service" "$install_dir/sl-runner-cleanup.timer" "$staging/"
@@ -145,15 +140,15 @@ jq -e --arg registry "$registry" '
 # Validate the merged daemon configuration before replacing it.
 dockerd --validate --config-file "$staging/daemon.json"
 
-step=4
-printf '%s[4/9] Preparing the runner account...%s\n' "$blue" "$reset"
+step=3
+printf '%s[3/8] Preparing the runner account...%s\n' "$blue" "$reset"
 getent group sl-runner >/dev/null || groupadd --system sl-runner
 id sl-runner >/dev/null 2>&1 || useradd --system --gid sl-runner \
   --home-dir /var/lib/sl-runner --shell /usr/sbin/nologin sl-runner
 getent group docker >/dev/null || groupadd --system docker
 usermod -aG docker sl-runner
-step=5
-printf '%s[5/9] Configuring the HTTP registry and Docker...%s\n' "$blue" "$reset"
+step=4
+printf '%s[4/8] Configuring the HTTP registry and Docker...%s\n' "$blue" "$reset"
 systemctl stop sl-runner.service 2>/dev/null || true
 install -d -m 0755 /etc/docker /opt/sl-runner
 if ! cmp -s "$staging/daemon.json" /etc/docker/daemon.json; then
@@ -165,8 +160,8 @@ if ! cmp -s "$staging/daemon.json" /etc/docker/daemon.json; then
   systemctl restart docker
 fi
 systemctl enable --now docker
-step=6
-printf '%s[6/9] Checking Swarm manager setup...%s\n' "$blue" "$reset"
+step=5
+printf '%s[5/8] Checking Swarm manager setup...%s\n' "$blue" "$reset"
 swarm_state=$(docker info --format '{{.Swarm.LocalNodeState}}')
 case "$swarm_state" in
   inactive) docker swarm init --advertise-addr "$advertise_addr" ;;
@@ -178,8 +173,8 @@ case "$swarm_state" in
   *) echo "Cannot initialize Swarm in state: $swarm_state" >&2; exit 1 ;;
 esac
 
-step=7
-printf '%s[7/9] Installing Caddy HTTP routing on port 80...%s\n' "$blue" "$reset"
+step=6
+printf '%s[6/8] Installing Caddy HTTP routing on port 80...%s\n' "$blue" "$reset"
 if ! docker network inspect sl-proxy >/dev/null 2>&1; then
   docker network create --driver overlay sl-proxy
 fi
@@ -197,8 +192,8 @@ if [[ -n $loki_url ]]; then
   LOKI_PUSH_URL="$loki_url" docker stack deploy --compose-file /opt/sl-runner/alloy-stack.yaml sl-logs
 fi
 
-step=8
-printf '%s[8/9] Installing the runner and database migrations...%s\n' "$blue" "$reset"
+step=7
+printf '%s[7/8] Installing the runner and database migrations...%s\n' "$blue" "$reset"
 install -d -o root -g sl-runner -m 0750 /etc/sl-runner
 install -d -o sl-runner -g sl-runner -m 0700 /etc/sl-runner/docker /var/lib/sl-runner
 install -m 0755 "$staging/sl-runner" /opt/sl-runner/sl-runner
@@ -206,8 +201,8 @@ install -d -m 0755 /usr/local/bin
 ln -sfn /opt/sl-runner/sl-runner /usr/local/bin/sl-runner
 install -m 0644 "$staging/sl-runner.service" "$staging/sl-runner-cleanup.service" "$staging/sl-runner-cleanup.timer" /etc/systemd/system/
 runuser -u sl-runner -- /opt/sl-runner/sl-runner migrate
-step=9
-printf '%s[9/9] Starting and checking the runner service...%s\n' "$blue" "$reset"
+step=8
+printf '%s[8/8] Starting and checking the runner service...%s\n' "$blue" "$reset"
 systemctl daemon-reload
 systemctl enable --now sl-runner.service
 systemctl enable --now sl-runner-cleanup.timer

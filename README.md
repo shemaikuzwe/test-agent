@@ -24,8 +24,8 @@ cargo build --locked --release
 
 ## Installation
 
-Docker Engine and its CLI must already be installed on the Ubuntu 24.04 or newer
-VM. The installer checks for both and does not install Docker.
+Docker Engine, its CLI, `jq` and `libsqlite3-0` must already be installed on the
+Ubuntu 24.04 or newer VM. The installer does not install any packages.
 
 Install the published release with:
 
