@@ -49,6 +49,9 @@ pub enum Command {
         /// HTTP path that must answer on the `PORT` environment variable.
         #[arg(long)]
         health_path: Option<String>,
+        /// Dedicated node that holds the volume, instead of the main node.
+        #[arg(long, requires = "volume_path")]
+        node: Option<String>,
     },
     Rollback {
         deployment_id: Uuid,

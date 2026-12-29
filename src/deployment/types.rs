@@ -17,6 +17,7 @@ pub struct Deployment {
     pub memory_limit_mb: Option<i32>,
     pub replicas: Option<i32>,
     pub health_path: Option<String>,
+    pub node: Option<String>,
 }
 
 impl Deployment {
@@ -57,6 +58,13 @@ impl Deployment {
             ensure!(
                 replicas == 1 || self.volume_path.is_none(),
                 "an application with a volume cannot have replicas"
+            );
+        }
+        if let Some(node) = &self.node {
+            validate_hostname(node)?;
+            ensure!(
+                self.volume_path.is_some(),
+                "a dedicated node requires a volume"
             );
         }
         if let Some(path) = &self.health_path {

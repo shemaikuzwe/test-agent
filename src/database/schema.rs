@@ -18,5 +18,6 @@ diesel::table! {
         replicas -> Nullable<Integer>,
         health_path -> Nullable<Text>,
         memory_limit_mb -> Nullable<Integer>,
+        node -> Nullable<Text>,
     }
 }

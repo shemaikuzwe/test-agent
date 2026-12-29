@@ -9,7 +9,10 @@ fn node(id: &str, role: &str, memory_mb: i64) -> Value {
         "ID": id,
         "Spec": { "Role": role, "Availability": "active" },
         "Status": { "State": "ready" },
-        "Description": { "Resources": { "MemoryBytes": memory_mb * MIB + SYSTEM_MEMORY } }
+        "Description": {
+            "Hostname": id,
+            "Resources": { "MemoryBytes": memory_mb * MIB + SYSTEM_MEMORY }
+        }
     })
 }
 
@@ -42,6 +45,7 @@ fn copies(memory_mb: i64, count: i64) -> Copies<'static> {
     Copies {
         application_id: "api",
         has_volume: false,
+        node: None,
         memory: memory_mb * MIB,
         count,
     }
@@ -116,6 +120,29 @@ fn keeps_volumes_on_the_main_node() {
     let cluster = two_nodes(&[task("main", "web", 2048)]);
     let error = cluster.update_order(&request).unwrap_err();
     assert!(error.to_string().contains("the main node"));
+}
+
+#[test]
+fn keeps_a_dedicated_node_for_its_own_database() {
+    let mut dedicated = node("database", "worker", 4096);
+    dedicated["Spec"]["Labels"] = json!({ "sl-dedicated": "true" });
+    let cluster = Cluster::parse(
+        &[node("main", "manager", 2048), dedicated],
+        &[task("main", "web", 1024)],
+    )
+    .unwrap();
+    assert!(!cluster.shares_apps());
+    assert_eq!(cluster.room(&copies(1024, 1), false), 1);
+
+    let mut request = copies(4096, 1);
+    request.has_volume = true;
+    assert_eq!(cluster.room(&request, false), 0);
+    request.node = Some("database");
+    assert_eq!(cluster.update_order(&request).unwrap(), STOP_FIRST);
+
+    request.node = Some("missing");
+    let error = cluster.update_order(&request).unwrap_err();
+    assert!(error.to_string().contains("not ready"));
 }
 
 #[test]
