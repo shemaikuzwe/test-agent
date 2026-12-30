@@ -9,7 +9,7 @@ use tokio::{io::AsyncWriteExt, process::Command, time};
 use crate::response::ErrorCode;
 
 use super::{
-    placement::{Placement, place},
+    placement::{DEDICATED_LABEL, Placement, place},
     types::{Deployment, RunningDeployment, validate_application_id},
 };
 
@@ -59,9 +59,13 @@ fn stack_spec(deployment: &Deployment, placement: &Placement) -> Value {
         spec["services"]["app"]["volumes"] =
             json!([{ "type": "volume", "source": "data", "target": path }]);
         spec["volumes"] = json!({ "data": {} });
-        spec["services"]["app"]["deploy"]["placement"] =
-            json!({ "constraints": ["node.role == manager"] });
     }
+    let constraint = match (&deployment.node, &deployment.volume_path) {
+        (Some(node), _) => format!("node.hostname == {node}"),
+        (None, Some(_)) => "node.role == manager".to_owned(),
+        (None, None) => format!("node.labels.{DEDICATED_LABEL} != true"),
+    };
+    spec["services"]["app"]["deploy"]["placement"] = json!({ "constraints": [constraint] });
     if let Some(path) = &deployment.health_path {
         spec["services"]["app"]["healthcheck"] = json!({
             "test": ["CMD", "bash", "-c", HEALTH_SCRIPT.replace('$', "$$"), path.replace('$', "$$")],

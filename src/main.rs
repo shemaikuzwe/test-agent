@@ -202,6 +202,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
             memory_limit_mb,
             replicas,
             health_path,
+            node,
         } => {
             let deployment = Deployment {
                 deployment_id,
@@ -218,6 +219,7 @@ async fn run(cli: Cli, state_dir: &Path) -> Result<CommandData> {
                 memory_limit_mb,
                 replicas,
                 health_path,
+                node,
             };
             deployment.validate().context(ErrorCode::InvalidArgument)?;
             let mut conn = Store::open(state_dir)

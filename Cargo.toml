@@ -9,7 +9,7 @@ publish = false
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
-diesel = { version = "2.3", default-features = false, features = ["sqlite"] }
+diesel = { version = "2.3", default-features = false, features = ["32-column-tables", "sqlite"] }
 diesel-async = { version = "0.9", features = ["sqlite", "migrations"] }
 diesel_migrations = { version = "2.3", features = ["sqlite"] }
 reqwest = { version = "0.13", default-features = false, features = ["json"] }

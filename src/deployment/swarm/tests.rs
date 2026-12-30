@@ -25,11 +25,15 @@ fn mounts_a_volume_and_stops_the_old_task_first() {
         memory_limit_mb: None,
         replicas: None,
         health_path: None,
+        node: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     let deploy = &spec["services"]["app"]["deploy"];
     assert!(spec.get("volumes").is_none());
-    assert!(deploy.get("placement").is_none());
+    assert_eq!(
+        deploy["placement"],
+        json!({ "constraints": ["node.labels.sl-dedicated != true"] })
+    );
     assert_eq!(deploy["update_config"]["order"], "start-first");
 
     deployment.volume_path = Some("/var/lib/postgresql/data".to_owned());
@@ -52,6 +56,16 @@ fn mounts_a_volume_and_stops_the_old_task_first() {
         deploy["placement"],
         json!({ "constraints": ["node.role == manager"] })
     );
+
+    deployment.node = Some("sl-node-database".to_owned());
+    assert!(deployment.validate().is_ok());
+    let spec = stack_spec(&deployment, &SINGLE_NODE);
+    assert_eq!(
+        spec["services"]["app"]["deploy"]["placement"],
+        json!({ "constraints": ["node.hostname == sl-node-database"] })
+    );
+    deployment.volume_path = None;
+    assert!(deployment.validate().is_err());
 }
 
 #[test]
@@ -67,6 +81,7 @@ fn runs_the_requested_replicas_without_a_volume() {
         memory_limit_mb: None,
         replicas: None,
         health_path: None,
+        node: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(spec["services"]["app"]["deploy"]["replicas"], 1);
@@ -97,6 +112,7 @@ fn limits_memory_when_requested() {
         memory_limit_mb: None,
         replicas: None,
         health_path: None,
+        node: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert!(spec["services"]["app"]["deploy"].get("resources").is_none());
@@ -171,6 +187,7 @@ fn checks_the_health_path_when_requested() {
         memory_limit_mb: None,
         replicas: None,
         health_path: None,
+        node: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert!(spec["services"]["app"].get("healthcheck").is_none());
@@ -204,6 +221,7 @@ fn registers_an_internal_address_for_a_named_service() {
         memory_limit_mb: None,
         replicas: None,
         health_path: None,
+        node: None,
     };
     let spec = stack_spec(&deployment, &SINGLE_NODE);
     assert_eq!(spec["services"]["app"]["networks"], json!(["sl-proxy"]));
@@ -233,6 +251,7 @@ fn waits_for_swarm_to_apply_the_requested_deployment() {
         memory_limit_mb: None,
         replicas: None,
         health_path: None,
+        node: None,
     };
     let service = json!({
         "Spec": {
@@ -261,6 +280,7 @@ fn accepts_docker_normalized_image_names() {
         memory_limit_mb: None,
         replicas: None,
         health_path: None,
+        node: None,
     };
     let now = Utc::now();
     let container = json!({
@@ -293,6 +313,7 @@ fn reports_a_running_requested_deployment_after_the_startup_window() {
         memory_limit_mb: None,
         replicas: None,
         health_path: None,
+        node: None,
     };
     let now = Utc::now();
     let container = json!({
@@ -330,6 +351,7 @@ fn reports_the_failed_container_before_the_rollback() {
         memory_limit_mb: None,
         replicas: None,
         health_path: Some("/health".to_owned()),
+        node: None,
     };
     let container = json!({
         "Labels": { DEPLOYMENT_LABEL: deployment.deployment_id.to_string() }
